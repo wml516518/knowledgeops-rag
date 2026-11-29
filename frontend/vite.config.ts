@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react()],
+  base: '/apps/knowledgeops-rag/',
   test: {
     environment: 'jsdom',
     globals: true,
