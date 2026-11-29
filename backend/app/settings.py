@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     supabase_storage_bucket: str = "knowledgeops-documents"
 
     allowed_origins: str = (
+        "https://wml.ailoong.net.cn,"
         "http://localhost:5173,http://127.0.0.1:5173,"
         "http://localhost:5174,http://127.0.0.1:5174"
     )

@@ -6,6 +6,23 @@ import App from './App';
 globalThis.fetch = vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch;
 
 describe('App', () => {
+  it('builds and calls the API under the same-origin app path', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_API_BASE_URL', '/apps/knowledgeops-rag');
+    const apiModule = await import('./api');
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => []
+    } as Response);
+
+    await apiModule.listDocuments();
+
+    expect(fetch).toHaveBeenCalledWith('/apps/knowledgeops-rag/api/documents', undefined);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
   it('renders the KnowledgeOps dashboard shell', async () => {
     render(<App />);
 
