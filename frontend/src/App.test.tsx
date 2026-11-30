@@ -1,24 +1,81 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import type { AskResponse, RuntimeSettings } from './types';
 
-globalThis.fetch = vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch;
+const fetchMock = vi.fn();
+const originalFetch = globalThis.fetch;
+
+const defaultSettings: RuntimeSettings = {
+  embedding_base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  embedding_model: 'text-embedding-v4',
+  embedding_dimensions: 1024,
+  chat_base_url: 'https://api.deepseek.com',
+  chat_model: 'deepseek-V4-flash'
+};
+
+const answer: AskResponse = {
+  answer: 'Restart the Render service and inspect deployment logs.',
+  citations: [
+    {
+      document_id: 'doc-render',
+      document_title: 'Render Deploy Runbook',
+      content: 'Check build logs, runtime logs, and health checks.',
+      similarity: 0.91,
+      chunk_index: 1
+    }
+  ]
+};
+
+function jsonResponse(data: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => data
+  } as Response;
+}
+
+beforeEach(() => {
+  globalThis.fetch = fetchMock;
+  fetchMock.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(url);
+    if (path.endsWith('/api/documents')) {
+      return jsonResponse([]);
+    }
+    if (path.endsWith('/api/settings') && init?.method === 'PUT') {
+      return jsonResponse({
+        ...defaultSettings,
+        embedding_base_url: 'https://embedding.example.com/v1',
+        embedding_model: 'embedding-next',
+        embedding_dimensions: 768
+      });
+    }
+    if (path.endsWith('/api/settings')) {
+      return jsonResponse(defaultSettings);
+    }
+    if (path.endsWith('/api/ask')) {
+      return jsonResponse(answer);
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+});
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  vi.clearAllMocks();
+});
 
 describe('App', () => {
   it('builds and calls the API under the same-origin app path', async () => {
     vi.resetModules();
     vi.stubEnv('VITE_API_BASE_URL', '/apps/knowledgeops-rag');
     const apiModule = await import('./api');
-    vi.mocked(fetch).mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => []
-    } as Response);
+    fetchMock.mockResolvedValueOnce(jsonResponse([]));
 
     await apiModule.listDocuments();
 
-    expect(fetch).toHaveBeenCalledWith('/apps/knowledgeops-rag/api/documents', undefined);
+    expect(fetchMock).toHaveBeenCalledWith('/apps/knowledgeops-rag/api/documents', undefined);
     vi.unstubAllEnvs();
     vi.resetModules();
   });
@@ -29,12 +86,13 @@ describe('App', () => {
     expect(screen.getByText('KnowledgeOps')).toBeInTheDocument();
     expect(screen.getByText('Engineering knowledge base')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Upload docs/i })).toBeInTheDocument();
-    expect(await screen.findByText('demo mode')).toBeInTheDocument();
+    expect(await screen.findByText('api connected')).toBeInTheDocument();
   });
 
   it('switches between document, source, and history workspaces', async () => {
     const user = userEvent.setup();
     render(<App />);
+    await screen.findByText('api connected');
     const navigation = screen.getByRole('navigation');
 
     await user.click(within(navigation).getByRole('button', { name: /Documents/i }));
@@ -47,28 +105,41 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /Session history/i })).toBeInTheDocument();
   });
 
+  it('loads and switches to the settings workspace', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const navigation = screen.getByRole('navigation');
+
+    await user.click(within(navigation).getByRole('button', { name: /Settings/i }));
+    expect(await screen.findByRole('heading', { name: /Runtime model settings/i })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('text-embedding-v4')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('deepseek-V4-flash')).toBeInTheDocument();
+  });
+
+  it('saves runtime settings and warns when embedding settings change', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const navigation = screen.getByRole('navigation');
+
+    await user.click(within(navigation).getByRole('button', { name: /Settings/i }));
+    const modelInput = await screen.findByDisplayValue('text-embedding-v4');
+    await user.clear(modelInput);
+    await user.type(modelInput, 'embedding-next');
+
+    await user.click(screen.getByRole('button', { name: /Save settings/i }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/settings'),
+      expect.objectContaining({ method: 'PUT' })
+    );
+    expect(await screen.findByText(/settings updated; reindex documents/i)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('embedding-next')).toBeInTheDocument();
+  });
+
   it('stores successful answers in session history', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetch)
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          answer: 'Restart the Render service and inspect deployment logs.',
-          citations: [
-            {
-              document_id: 'doc-render',
-              document_title: 'Render Deploy Runbook',
-              content: 'Check build logs, runtime logs, and health checks.',
-              similarity: 0.91,
-              chunk_index: 1
-            }
-          ]
-        })
-      } as Response);
-
     render(<App />);
+    await screen.findByText('api connected');
     const navigation = screen.getByRole('navigation');
 
     await user.click(screen.getByRole('button', { name: /^Ask$/i }));

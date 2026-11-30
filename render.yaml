@@ -6,21 +6,21 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: python run.py
     envVars:
-      - key: OPENAI_BASE_URL
+      - key: CHAT_BASE_URL
         value: https://api.deepseek.com
-      - key: OPENAI_MODEL
+      - key: CHAT_MODEL
         value: deepseek-V4-flash
-      - key: DASHSCOPE_BASE_URL
+      - key: EMBEDDING_BASE_URL
         value: https://dashscope.aliyuncs.com/compatible-mode/v1
-      - key: DASHSCOPE_EMBEDDING_MODEL
+      - key: EMBEDDING_MODEL
         value: text-embedding-v4
-      - key: DASHSCOPE_EMBEDDING_DIMENSIONS
+      - key: EMBEDDING_DIMENSIONS
         value: "1024"
       - key: SUPABASE_STORAGE_BUCKET
         value: knowledgeops-documents
-      - key: OPENAI_API_KEY
+      - key: CHAT_API_KEY
         sync: false
-      - key: DASHSCOPE_API_KEY
+      - key: EMBEDDING_API_KEY
         sync: false
       - key: SUPABASE_URL
         sync: false

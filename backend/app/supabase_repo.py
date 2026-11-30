@@ -1,10 +1,10 @@
 from supabase import Client, create_client
 
-from app.settings import Settings
+from app.settings import RuntimeSettings
 
 
 class SupabaseRepo:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: RuntimeSettings):
         if not settings.supabase_url or not settings.supabase_service_role_key:
             raise RuntimeError("Supabase URL and service role key are required.")
         self.settings = settings

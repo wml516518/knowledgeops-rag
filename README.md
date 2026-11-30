@@ -52,7 +52,7 @@ npm run dev
 ### 启用真实索引和问答
 
 1. 在专用 Supabase 项目的 SQL Editor 中执行 [`supabase/schema.sql`](supabase/schema.sql)，创建表、向量索引和检索函数。若需要保存原文件，再创建与 `SUPABASE_STORAGE_BUCKET` 同名的非公开存储桶。
-2. 按 [`backend/.env.example`](backend/.env.example) 填写 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`DASHSCOPE_API_KEY` 和 `OPENAI_API_KEY`。如果使用其他兼容服务，可填写相应的 Base URL 和模型。向量维度必须与数据库的 `vector(1024)` 一致；更换嵌入模型时需用同一模型重新索引文档。
+2. 按 [`backend/.env.example`](backend/.env.example) 填写 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`EMBEDDING_API_KEY` 和 `CHAT_API_KEY`。默认 Base URL 和模型也可通过页面 `Settings` 调整；嵌入模型和维度保存前会先做连通性检查。向量维度必须与数据库的 `vector(1024)` 一致；更换嵌入模型或维度后，需删除并用同一模型重新索引文档。
 3. 重启后端，上传 [`supabase/seed_documents/`](supabase/seed_documents/) 中的 Markdown 示例之一。这些文件不会被 SQL 脚本自动导入。用 `render-deploy-runbook.md` 试问 `What should I check when a Render deploy fails after build?`，查看答案和 `Sources` 是否指向刚上传的手册。
 
 密钥与服务角色令牌只放在后端环境。前端只需要 `VITE_API_BASE_URL`，不要把密钥写入任何 `VITE_*` 变量。
@@ -61,12 +61,12 @@ npm run dev
 
 | 路径 | 职责 |
 | --- | --- |
-| [`frontend/`](frontend/) | 问答、文档、来源和本次页面会话的历史；`npm run build` 产出 `dist/` |
+| [`frontend/`](frontend/) | 问答、文档、来源、本次页面会话的历史和运行时模型设置；`npm run build` 产出 `dist/` |
 | [`backend/`](backend/) | FastAPI 上传与问答接口，负责解析、分块、向量化、检索和模型调用 |
 | [`supabase/`](supabase/) | Postgres / pgvector 建表脚本及可手动导入的示例文档 |
 | [`render.yaml`](render.yaml) | Render 后端部署配置；前端静态构建配置位于 [`frontend/netlify.toml`](frontend/netlify.toml) |
 
-部署前端时，将 `VITE_API_BASE_URL` 设为后端根地址（无需加 `/api`），并在后端 `ALLOWED_ORIGINS` 中加入前端的准确来源（协议和域名）。主要接口为 `GET /api/health`、`GET /api/documents`、`POST /api/documents`（multipart 上传）和 `POST /api/ask`（JSON 提问）。
+部署前端时，将 `VITE_API_BASE_URL` 设为后端根地址（无需加 `/api`），并在后端 `ALLOWED_ORIGINS` 中加入前端的准确来源（协议和域名）。主要接口为 `GET /api/health`、`GET/PUT /api/settings`、`GET /api/documents`、`POST /api/documents`（multipart 上传）和 `POST /api/ask`（JSON 提问）。`PUT /api/settings` 只保存 Base URL、模型和维度，不保存 API Key。
 
 **使用边界**：当前实现是共享演示，不提供访客数据隔离，删除和重置接口也未加鉴权。不应上传内部文档、个人数据或密钥；需要接入真实团队资料时，先增加鉴权、数据隔离、配额并限制写入接口。真实模式下，片段会发送到嵌入服务，问题和命中的片段会发送到聊天模型。
 
@@ -74,3 +74,9 @@ npm run dev
 
 - 前端：在 `frontend/` 执行 `npm test`。
 - 后端：在 `backend/` 激活虚拟环境后执行 `pytest`，覆盖分块、文件校验、检索问答逻辑和样例降级。
+
+## 运行时模型设置
+
+页面 `Settings` 用于切换 OpenAI 兼容的 Embedding 和 Chat Base URL / 模型，并可设置 Embedding 维度。保存嵌入配置前，后端会用当前环境中的 API Key 做一次真实连通性检查；保存成功后新请求立即使用新配置。配置写入后端工作目录的 `runtime_settings.json`，只保存 Base URL、模型和维度，API Key 和 Supabase 凭据仍只来自环境变量。
+
+注意两点：更换嵌入模型或维度后，必须用同一模型重新索引文档；Render 的文件系统是临时的，`runtime_settings.json` 可能随重启或重新部署丢失，长期保留请在 Render 挂载持久磁盘或继续使用环境变量默认值。当前线上演示未对设置写入加鉴权，公开部署会允许访客修改全局模型配置；如果需要更安全的展示，可以把该接口改为只读或增加口令保护。

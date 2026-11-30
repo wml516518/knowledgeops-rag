@@ -9,3 +9,5 @@ __pycache__/
 .DS_Store
 .netlify/
 .superpowers/
+
+backend/runtime_settings.json

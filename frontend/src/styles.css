@@ -425,3 +425,88 @@ button:disabled {
     flex-direction: column;
   }
 }
+
+.settings-card {
+  background: white;
+  border: 1px solid #d8d4ca;
+  padding: 18px;
+}
+
+.settings-card form {
+  display: grid;
+  gap: 18px;
+}
+
+.settings-warning {
+  background: #fff4d9;
+  border: 1px solid #f0c36a;
+  display: grid;
+  gap: 6px;
+  padding: 13px;
+}
+
+.settings-warning strong {
+  font-size: 15px;
+}
+
+.settings-warning p,
+.settings-card fieldset p {
+  color: #615c53;
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.settings-card fieldset {
+  border: 1px solid #d8d4ca;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 15px;
+}
+
+.settings-card legend {
+  color: #625c52;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 0 6px;
+  text-transform: uppercase;
+}
+
+.settings-card label,
+.settings-card input {
+  display: block;
+  width: 100%;
+}
+
+.settings-card label {
+  color: #625c52;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 7px;
+  text-transform: uppercase;
+}
+
+.settings-card input {
+  border: 1px solid #c9c3b8;
+  min-height: 42px;
+  padding: 9px;
+}
+
+.settings-card button {
+  align-items: center;
+  background: #171614;
+  border: 1px solid #171614;
+  color: white;
+  display: inline-flex;
+  font-weight: 800;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 14px;
+}
+
+@media (max-width: 620px) {
+  .settings-card fieldset {
+    padding: 13px;
+  }
+}

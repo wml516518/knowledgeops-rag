@@ -1,17 +1,35 @@
 from functools import lru_cache
 
+from pydantic import BaseModel, ConfigDict
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
-    openai_api_key: str = ""
-    openai_base_url: str = "https://api.deepseek.com"
-    openai_model: str = "deepseek-V4-flash"
+class RuntimeSettings(BaseModel):
+    """Mutable model endpoints plus the credentials required to use them."""
 
-    dashscope_api_key: str = ""
-    dashscope_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    dashscope_embedding_model: str = "text-embedding-v4"
-    dashscope_embedding_dimensions: int = 1024
+    embedding_api_key: str = ""
+    embedding_base_url: str = ""
+    embedding_model: str = ""
+    embedding_dimensions: int = 1024
+    chat_api_key: str = ""
+    chat_base_url: str = ""
+    chat_model: str = ""
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "knowledgeops-documents"
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class Settings(BaseSettings):
+    chat_api_key: str = ""
+    chat_base_url: str | None = None
+    chat_model: str | None = None
+
+    embedding_api_key: str = ""
+    embedding_base_url: str | None = None
+    embedding_model: str | None = None
+    embedding_dimensions: int | None = None
 
     supabase_url: str = ""
     supabase_service_role_key: str = ""
@@ -23,11 +41,26 @@ class Settings(BaseSettings):
         "http://localhost:5174,http://127.0.0.1:5174"
     )
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=(".env", "runtime_settings.json"), env_file_encoding="utf-8")
 
     @property
     def origins(self) -> list[str]:
         return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+
+    @property
+    def runtime(self) -> RuntimeSettings:
+        return RuntimeSettings(
+            embedding_api_key=self.embedding_api_key,
+            embedding_base_url=self.embedding_base_url or "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            embedding_model=self.embedding_model or "text-embedding-v4",
+            embedding_dimensions=self.embedding_dimensions or 1024,
+            chat_api_key=self.chat_api_key,
+            chat_base_url=self.chat_base_url or "https://api.deepseek.com",
+            chat_model=self.chat_model or "deepseek-V4-flash",
+            supabase_url=self.supabase_url,
+            supabase_service_role_key=self.supabase_service_role_key,
+            supabase_storage_bucket=self.supabase_storage_bucket,
+        )
 
 
 @lru_cache

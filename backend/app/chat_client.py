@@ -1,14 +1,14 @@
 import httpx
 
-from app.settings import Settings
+from app.settings import RuntimeSettings
 
 
 class ChatClient:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: RuntimeSettings):
         self.settings = settings
 
     async def answer(self, question: str, citations: list[dict]) -> str:
-        if not self.settings.openai_api_key:
+        if not self.settings.chat_api_key:
             raise RuntimeError("OPENAI_API_KEY is not configured on the backend.")
 
         context = "\n\n".join(
@@ -28,9 +28,9 @@ class ChatClient:
 
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
-                f"{self.settings.openai_base_url.rstrip('/')}/chat/completions",
-                headers={"Authorization": f"Bearer {self.settings.openai_api_key}"},
-                json={"model": self.settings.openai_model, "messages": messages},
+                f"{self.settings.chat_base_url.rstrip('/')}/chat/completions",
+                headers={"Authorization": f"Bearer {self.settings.chat_api_key}"},
+                json={"model": self.settings.chat_model, "messages": messages},
             )
             response.raise_for_status()
             return response.json()["choices"][0]["message"]["content"]

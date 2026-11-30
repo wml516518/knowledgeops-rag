@@ -17,6 +17,14 @@ export type Citation = {
   chunk_index: number;
 };
 
+export type RuntimeSettings = {
+  embedding_base_url: string;
+  embedding_model: string;
+  embedding_dimensions: number;
+  chat_base_url: string;
+  chat_model: string;
+};
+
 export type AskResponse = {
   answer: string;
   citations: Citation[];

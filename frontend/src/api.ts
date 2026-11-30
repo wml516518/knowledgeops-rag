@@ -1,4 +1,4 @@
-import type { AskResponse, DocumentSummary } from './types';
+import type { AskResponse, DocumentSummary, RuntimeSettings } from './types';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
@@ -10,6 +10,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+export function getRuntimeSettings(): Promise<RuntimeSettings> {
+  return request<RuntimeSettings>('/api/settings');
+}
+
+export function updateRuntimeSettings(settings: RuntimeSettings): Promise<RuntimeSettings> {
+  return request<RuntimeSettings>('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings)
+  });
 }
 
 export function listDocuments(): Promise<DocumentSummary[]> {

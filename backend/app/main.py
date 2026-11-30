@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -7,8 +9,14 @@ from app.demo_data import DEMO_DOCUMENTS, demo_answer
 from app.embeddings import EmbeddingClient
 from app.files import extract_text, validate_upload_name
 from app.rag import RagService
-from app.schemas import AskRequest, AskResponse, DocumentSummary, HealthResponse
-from app.settings import Settings, get_settings
+from app.schemas import (
+    AskRequest,
+    AskResponse,
+    DocumentSummary,
+    HealthResponse,
+    UpdateRuntimeSettings,
+)
+from app.settings import RuntimeSettings, get_settings
 from app.supabase_repo import SupabaseRepo
 
 
@@ -16,19 +24,69 @@ def create_app() -> FastAPI:
     app = FastAPI(title="KnowledgeOps RAG API")
     settings = get_settings()
 
+    async def get_runtime() -> RuntimeSettings:
+        return get_settings().runtime
+
     @app.get("/api/health", response_model=HealthResponse)
-    async def health(current: Settings = Depends(get_settings)) -> HealthResponse:
+    async def health(runtime: RuntimeSettings = Depends(get_runtime)) -> HealthResponse:
         return HealthResponse(
             status="ok",
-            chat_model=current.openai_model,
-            embedding_model=current.dashscope_embedding_model,
-            embedding_dimensions=current.dashscope_embedding_dimensions,
+            chat_model=runtime.chat_model,
+            embedding_model=runtime.embedding_model,
+            embedding_dimensions=runtime.embedding_dimensions,
         )
 
-    @app.get("/api/documents", response_model=list[DocumentSummary])
-    async def list_documents(current: Settings = Depends(get_settings)) -> list[DocumentSummary]:
+    @app.get("/api/settings", response_model=UpdateRuntimeSettings)
+    async def read_runtime_settings(
+        runtime: RuntimeSettings = Depends(get_runtime),
+    ) -> UpdateRuntimeSettings:
+        return UpdateRuntimeSettings.model_validate(runtime.model_dump())
+
+    @app.put("/api/settings", response_model=UpdateRuntimeSettings)
+    async def update_runtime_settings(
+        payload: UpdateRuntimeSettings,
+        runtime: RuntimeSettings = Depends(get_runtime),
+    ) -> UpdateRuntimeSettings:
+        candidate = RuntimeSettings.model_validate(
+            {
+                **runtime.model_dump(),
+                **payload.model_dump(),
+            }
+        )
+
         try:
-            repo = SupabaseRepo(current)
+            await EmbeddingClient(candidate).embed_texts(["connectivity check"])
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Embedding service is unavailable. Check the base URL, model, dimensions, and API key.",
+            ) from exc
+
+        path = Path("runtime_settings.json")
+        try:
+            path.write_text(
+                "\n".join(
+                    [
+                        f"EMBEDDING_BASE_URL={payload.embedding_base_url}",
+                        f"EMBEDDING_MODEL={payload.embedding_model}",
+                        f"EMBEDDING_DIMENSIONS={payload.embedding_dimensions}",
+                        f"CHAT_BASE_URL={payload.chat_base_url}",
+                        f"CHAT_MODEL={payload.chat_model}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            get_settings.cache_clear()
+            return UpdateRuntimeSettings.model_validate(get_settings().runtime.model_dump())
+        except OSError as exc:
+            get_settings.cache_clear()
+            raise HTTPException(status_code=500, detail="Unable to save runtime settings.") from exc
+
+    @app.get("/api/documents", response_model=list[DocumentSummary])
+    async def list_documents(runtime: RuntimeSettings = Depends(get_runtime)) -> list[DocumentSummary]:
+        try:
+            repo = SupabaseRepo(runtime)
             return [DocumentSummary(**item) for item in await repo.list_documents()]
         except Exception:
             return DEMO_DOCUMENTS
@@ -38,7 +96,7 @@ def create_app() -> FastAPI:
         file: UploadFile = File(...),
         tags: str = Form(default=""),
         save_original: bool = Form(default=False),
-        current: Settings = Depends(get_settings),
+        runtime: RuntimeSettings = Depends(get_runtime),
     ) -> DocumentSummary:
         content = await file.read()
         if len(content) > 5 * 1024 * 1024:
@@ -56,8 +114,15 @@ def create_app() -> FastAPI:
         if len(chunks) > 80:
             raise HTTPException(status_code=400, detail="File produced too many chunks for this public demo.")
 
-        embeddings = await EmbeddingClient(current).embed_texts(chunks)
-        repo = SupabaseRepo(current)
+        try:
+            embeddings = await EmbeddingClient(runtime).embed_texts(chunks)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Embedding service is unavailable. Check embedding settings and API credentials.",
+            ) from exc
+
+        repo = SupabaseRepo(runtime)
 
         storage_path = None
         if save_original:
@@ -81,24 +146,29 @@ def create_app() -> FastAPI:
         return DocumentSummary(**document)
 
     @app.delete("/api/documents/{document_id}", status_code=204)
-    async def delete_document(document_id: str, current: Settings = Depends(get_settings)) -> None:
-        repo = SupabaseRepo(current)
+    async def delete_document(document_id: str, runtime: RuntimeSettings = Depends(get_runtime)) -> None:
+        repo = SupabaseRepo(runtime)
         await repo.delete_document(document_id)
 
     @app.post("/api/reset", status_code=204)
-    async def reset_demo(current: Settings = Depends(get_settings)) -> None:
-        repo = SupabaseRepo(current)
+    async def reset_demo(runtime: RuntimeSettings = Depends(get_runtime)) -> None:
+        repo = SupabaseRepo(runtime)
         await repo.reset_demo()
 
     @app.post("/api/ask", response_model=AskResponse)
-    async def ask(request: AskRequest, current: Settings = Depends(get_settings)) -> AskResponse:
+    async def ask(
+        request: AskRequest,
+        runtime: RuntimeSettings = Depends(get_runtime),
+    ) -> AskResponse:
         try:
             service = RagService(
-                embeddings=EmbeddingClient(current),
-                repo=SupabaseRepo(current),
-                chat=ChatClient(current),
+                embeddings=EmbeddingClient(runtime),
+                repo=SupabaseRepo(runtime),
+                chat=ChatClient(runtime),
             )
             return await service.answer_question(request.question, request.match_count)
+        except HTTPException:
+            raise
         except Exception:
             return demo_answer(request.question)
 

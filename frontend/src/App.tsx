@@ -6,20 +6,29 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Settings,
   Upload
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { askQuestion, deleteDocument, listDocuments, resetDemoData, uploadDocument } from './api';
+import { askQuestion, deleteDocument, getRuntimeSettings, listDocuments, resetDemoData, updateRuntimeSettings, uploadDocument } from './api';
 import { fallbackCitations, fallbackDocuments } from './mockData';
-import type { AskResponse, DocumentSummary } from './types';
+import type { AskResponse, DocumentSummary, RuntimeSettings } from './types';
 
-type WorkspaceView = 'ask' | 'documents' | 'sources' | 'history';
+type WorkspaceView = 'ask' | 'documents' | 'sources' | 'history' | 'settings';
 
 type HistoryEntry = {
   id: string;
   question: string;
   response: AskResponse;
   createdAt: string;
+};
+
+const defaultRuntimeSettings: RuntimeSettings = {
+  embedding_base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  embedding_model: 'text-embedding-v4',
+  embedding_dimensions: 1024,
+  chat_base_url: 'https://api.deepseek.com',
+  chat_model: 'deepseek-V4-flash'
 };
 
 const views: Array<{
@@ -30,7 +39,8 @@ const views: Array<{
   { id: 'ask', label: 'Ask workspace', icon: MessageSquare },
   { id: 'documents', label: 'Documents', icon: FileText },
   { id: 'sources', label: 'Sources', icon: Database },
-  { id: 'history', label: 'History', icon: History }
+  { id: 'history', label: 'History', icon: History },
+  { id: 'settings', label: 'Settings', icon: Settings }
 ];
 
 function App() {
@@ -50,6 +60,10 @@ function App() {
   const [saveOriginal, setSaveOriginal] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
+  const [runtimeSettings, setRuntimeSettings] = useState<RuntimeSettings>(defaultRuntimeSettings);
+  const [runtimeForm, setRuntimeForm] = useState<RuntimeSettings>(defaultRuntimeSettings);
+  const [isLoadingSettings, setIsLoadingSettings] = useState(false);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
 
   async function refreshDocuments() {
     setStatus('syncing documents');
@@ -63,11 +77,33 @@ function App() {
     }
   }
 
+  async function refreshRuntimeSettings() {
+    setIsLoadingSettings(true);
+    try {
+      const settings = await getRuntimeSettings();
+      setRuntimeSettings(settings);
+      setRuntimeForm(settings);
+    } catch {
+      setRuntimeSettings((current) => current ?? defaultRuntimeSettings);
+      setRuntimeForm((current) => current ?? defaultRuntimeSettings);
+    } finally {
+      setIsLoadingSettings(false);
+    }
+  }
+
   useEffect(() => {
-    refreshDocuments()
-      .then(() => undefined)
-      .catch(() => undefined);
+    refreshDocuments().catch(() => undefined);
+    refreshRuntimeSettings().catch(() => undefined);
   }, []);
+
+  const isSettingsFormValid =
+    runtimeForm.embedding_base_url.trim().length > 0 &&
+    runtimeForm.embedding_model.trim().length > 0 &&
+    runtimeForm.chat_base_url.trim().length > 0 &&
+    runtimeForm.chat_model.trim().length > 0 &&
+    Number.isInteger(runtimeForm.embedding_dimensions) &&
+    runtimeForm.embedding_dimensions >= 128 &&
+    runtimeForm.embedding_dimensions <= 10000;
 
   const metrics = useMemo(() => {
     const chunkCount = documents.reduce((sum, item) => sum + item.chunk_count, 0);
@@ -155,6 +191,27 @@ function App() {
     }
   }
 
+  async function handleSaveSettings(event: FormEvent) {
+    event.preventDefault();
+    if (!isSettingsFormValid || isSavingSettings) return;
+    const previous = runtimeSettings;
+    setIsSavingSettings(true);
+    try {
+      const saved = await updateRuntimeSettings(runtimeForm);
+      setRuntimeSettings(saved);
+      setRuntimeForm(saved);
+      const embeddingChanged =
+        saved.embedding_base_url !== previous.embedding_base_url ||
+        saved.embedding_model !== previous.embedding_model ||
+        saved.embedding_dimensions !== previous.embedding_dimensions;
+      setStatus(embeddingChanged ? 'settings updated; reindex documents' : 'settings updated');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'settings update failed');
+    } finally {
+      setIsSavingSettings(false);
+    }
+  }
+
   function restoreHistory(entry: HistoryEntry) {
     setQuestion(entry.question);
     setAnswer(entry.response);
@@ -193,6 +250,66 @@ function App() {
           </label>
           <button type="submit" disabled={!selectedFile || isUploading}>
             <Upload size={16} /> {isUploading ? 'Indexing' : 'Index document'}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
+  function renderSettings() {
+    return (
+      <section className="settings-card" aria-label="Runtime model settings">
+        <form onSubmit={handleSaveSettings}>
+          <div className="settings-warning">
+            <strong>Embedding changes require reindexing</strong>
+            <p>
+              Existing vectors use the previous embedding model and dimensions. After changing either value,
+              delete and upload documents again before asking new questions.
+            </p>
+          </div>
+          <fieldset>
+            <legend>Vector database embedding</legend>
+            <label htmlFor="embedding-base-url">Embedding base URL</label>
+            <input
+              id="embedding-base-url"
+              value={runtimeForm.embedding_base_url}
+              onChange={(event) => setRuntimeForm({ ...runtimeForm, embedding_base_url: event.target.value })}
+            />
+            <label htmlFor="embedding-model">Embedding model</label>
+            <input
+              id="embedding-model"
+              value={runtimeForm.embedding_model}
+              onChange={(event) => setRuntimeForm({ ...runtimeForm, embedding_model: event.target.value })}
+            />
+            <label htmlFor="embedding-dimensions">Embedding dimensions</label>
+            <input
+              id="embedding-dimensions"
+              type="number"
+              min={128}
+              max={10000}
+              step={1}
+              value={runtimeForm.embedding_dimensions}
+              onChange={(event) => setRuntimeForm({ ...runtimeForm, embedding_dimensions: Number(event.target.value) })}
+            />
+            <p>Database vectors currently use 1024 dimensions.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Chat model</legend>
+            <label htmlFor="chat-base-url">Chat base URL</label>
+            <input
+              id="chat-base-url"
+              value={runtimeForm.chat_base_url}
+              onChange={(event) => setRuntimeForm({ ...runtimeForm, chat_base_url: event.target.value })}
+            />
+            <label htmlFor="chat-model">Chat model</label>
+            <input
+              id="chat-model"
+              value={runtimeForm.chat_model}
+              onChange={(event) => setRuntimeForm({ ...runtimeForm, chat_model: event.target.value })}
+            />
+          </fieldset>
+          <button type="submit" disabled={!isSettingsFormValid || isLoadingSettings || isSavingSettings}>
+            {isSavingSettings ? 'Testing and saving' : 'Save settings'}
           </button>
         </form>
       </section>
@@ -278,14 +395,16 @@ function App() {
     ask: 'Ask deployment, API, and incident docs.',
     documents: 'Document library',
     sources: 'Retrieved sources',
-    history: 'Session history'
+    history: 'Session history',
+    settings: 'Runtime model settings.'
   }[activeView];
 
   const viewEyebrow = {
     ask: 'Engineering knowledge base',
     documents: 'Knowledge base operations',
     sources: 'Grounding evidence',
-    history: 'Question trail'
+    history: 'Question trail',
+    settings: 'Runtime operations'
   }[activeView];
 
   return (
@@ -377,6 +496,8 @@ function App() {
           </>
         )}
 
+        {activeView === 'settings' && renderSettings()}
+
         {activeView === 'history' && (
           <>
             <div className="section-toolbar">
@@ -424,6 +545,14 @@ function App() {
             <button type="button" onClick={() => setActiveView('history')}>
               <strong>{historyEntries.length}</strong>
               <span>saved answers</span>
+            </button>
+            <button type="button" onClick={() => setActiveView('settings')}>
+              <strong>{runtimeSettings.embedding_model}</strong>
+              <span>embedding · {runtimeSettings.embedding_dimensions}d</span>
+            </button>
+            <button type="button" onClick={() => setActiveView('settings')}>
+              <strong>{runtimeSettings.chat_model}</strong>
+              <span>chat model</span>
             </button>
           </div>
         </section>
