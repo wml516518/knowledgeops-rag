@@ -1,6 +1,6 @@
-from pathlib import Path
+import secrets
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.chat_client import ChatClient
@@ -23,9 +23,30 @@ from app.supabase_repo import SupabaseRepo
 def create_app() -> FastAPI:
     app = FastAPI(title="KnowledgeOps RAG API")
     settings = get_settings()
+    stored_runtime_values: dict | None = None
+    stored_runtime_loaded = False
 
     async def get_runtime() -> RuntimeSettings:
-        return get_settings().runtime
+        nonlocal stored_runtime_values, stored_runtime_loaded
+        base_runtime = settings.runtime
+        if not stored_runtime_loaded:
+            try:
+                repo = SupabaseRepo(base_runtime)
+                persisted = await repo.get_runtime_settings()
+                if persisted:
+                    public_settings = UpdateRuntimeSettings.model_validate(
+                        {
+                            **UpdateRuntimeSettings.model_validate(base_runtime.model_dump()).model_dump(),
+                            **persisted,
+                        }
+                    )
+                    stored_runtime_values = public_settings.model_dump()
+                stored_runtime_loaded = True
+            except Exception:
+                # The API remains usable with environment defaults until Supabase
+                # is reachable and the runtime_settings table has been installed.
+                pass
+        return base_runtime.model_copy(update=stored_runtime_values or {})
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health(runtime: RuntimeSettings = Depends(get_runtime)) -> HealthResponse:
@@ -42,11 +63,23 @@ def create_app() -> FastAPI:
     ) -> UpdateRuntimeSettings:
         return UpdateRuntimeSettings.model_validate(runtime.model_dump())
 
+    def check_settings_password(password: str | None) -> None:
+        if not settings.settings_admin_password:
+            raise HTTPException(
+                status_code=503,
+                detail="Settings updates are disabled because SETTINGS_ADMIN_PASSWORD is not configured.",
+            )
+        if not password or not secrets.compare_digest(password, settings.settings_admin_password):
+            raise HTTPException(status_code=401, detail="Invalid settings password.")
+
     @app.put("/api/settings", response_model=UpdateRuntimeSettings)
     async def update_runtime_settings(
         payload: UpdateRuntimeSettings,
+        admin_password: str | None = Header(default=None, alias="X-Settings-Password"),
         runtime: RuntimeSettings = Depends(get_runtime),
     ) -> UpdateRuntimeSettings:
+        nonlocal stored_runtime_values, stored_runtime_loaded
+        check_settings_password(admin_password)
         candidate = RuntimeSettings.model_validate(
             {
                 **runtime.model_dump(),
@@ -62,26 +95,18 @@ def create_app() -> FastAPI:
                 detail="Embedding service is unavailable. Check the base URL, model, dimensions, and API key.",
             ) from exc
 
-        path = Path("runtime_settings.json")
         try:
-            path.write_text(
-                "\n".join(
-                    [
-                        f"EMBEDDING_BASE_URL={payload.embedding_base_url}",
-                        f"EMBEDDING_MODEL={payload.embedding_model}",
-                        f"EMBEDDING_DIMENSIONS={payload.embedding_dimensions}",
-                        f"CHAT_BASE_URL={payload.chat_base_url}",
-                        f"CHAT_MODEL={payload.chat_model}",
-                    ]
-                )
-                + "\n",
-                encoding="utf-8",
-            )
-            get_settings.cache_clear()
-            return UpdateRuntimeSettings.model_validate(get_settings().runtime.model_dump())
-        except OSError as exc:
-            get_settings.cache_clear()
-            raise HTTPException(status_code=500, detail="Unable to save runtime settings.") from exc
+            repo = SupabaseRepo(runtime)
+            await repo.save_runtime_settings(payload.model_dump())
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Unable to persist settings. Check Supabase access and apply the latest schema.",
+            ) from exc
+
+        stored_runtime_values = payload.model_dump()
+        stored_runtime_loaded = True
+        return payload
 
     @app.get("/api/documents", response_model=list[DocumentSummary])
     async def list_documents(runtime: RuntimeSettings = Depends(get_runtime)) -> list[DocumentSummary]:

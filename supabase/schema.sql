@@ -75,3 +75,15 @@ as $$
   order by document_chunks.embedding <=> query_embedding
   limit match_count;
 $$;
+
+create table if not exists runtime_settings (
+  id text primary key default 'default',
+  embedding_base_url text not null,
+  embedding_model text not null,
+  embedding_dimensions integer not null check (embedding_dimensions between 128 and 10000),
+  chat_base_url text not null,
+  chat_model text not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table runtime_settings enable row level security;

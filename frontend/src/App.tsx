@@ -64,6 +64,7 @@ function App() {
   const [runtimeForm, setRuntimeForm] = useState<RuntimeSettings>(defaultRuntimeSettings);
   const [isLoadingSettings, setIsLoadingSettings] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [settingsPassword, setSettingsPassword] = useState('');
 
   async function refreshDocuments() {
     setStatus('syncing documents');
@@ -97,6 +98,7 @@ function App() {
   }, []);
 
   const isSettingsFormValid =
+    settingsPassword.length > 0 &&
     runtimeForm.embedding_base_url.trim().length > 0 &&
     runtimeForm.embedding_model.trim().length > 0 &&
     runtimeForm.chat_base_url.trim().length > 0 &&
@@ -197,9 +199,10 @@ function App() {
     const previous = runtimeSettings;
     setIsSavingSettings(true);
     try {
-      const saved = await updateRuntimeSettings(runtimeForm);
+      const saved = await updateRuntimeSettings(runtimeForm, settingsPassword);
       setRuntimeSettings(saved);
       setRuntimeForm(saved);
+      setSettingsPassword('');
       const embeddingChanged =
         saved.embedding_base_url !== previous.embedding_base_url ||
         saved.embedding_model !== previous.embedding_model ||
@@ -307,6 +310,18 @@ function App() {
               value={runtimeForm.chat_model}
               onChange={(event) => setRuntimeForm({ ...runtimeForm, chat_model: event.target.value })}
             />
+          </fieldset>
+          <fieldset>
+            <legend>Admin verification</legend>
+            <label htmlFor="settings-password">Admin password</label>
+            <input
+              id="settings-password"
+              type="password"
+              autoComplete="current-password"
+              value={settingsPassword}
+              onChange={(event) => setSettingsPassword(event.target.value)}
+            />
+            <p>The password is checked by the backend and is cleared after a successful save.</p>
           </fieldset>
           <button type="submit" disabled={!isSettingsFormValid || isLoadingSettings || isSavingSettings}>
             {isSavingSettings ? 'Testing and saving' : 'Save settings'}

@@ -1,6 +1,16 @@
+from datetime import datetime, timezone
+
 from supabase import Client, create_client
 
 from app.settings import RuntimeSettings
+
+RUNTIME_SETTINGS_COLUMNS = (
+    "embedding_base_url",
+    "embedding_model",
+    "embedding_dimensions",
+    "chat_base_url",
+    "chat_model",
+)
 
 
 class SupabaseRepo:
@@ -9,6 +19,24 @@ class SupabaseRepo:
             raise RuntimeError("Supabase URL and service role key are required.")
         self.settings = settings
         self.client: Client = create_client(settings.supabase_url, settings.supabase_service_role_key)
+
+    async def get_runtime_settings(self) -> dict | None:
+        response = (
+            self.client.table("runtime_settings")
+            .select(",".join(RUNTIME_SETTINGS_COLUMNS))
+            .eq("id", "default")
+            .maybe_single()
+            .execute()
+        )
+        return response.data
+
+    async def save_runtime_settings(self, settings: dict) -> None:
+        payload = {
+            "id": "default",
+            **{column: settings[column] for column in RUNTIME_SETTINGS_COLUMNS},
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        self.client.table("runtime_settings").upsert(payload, on_conflict="id").execute()
 
     async def match_chunks(
         self,

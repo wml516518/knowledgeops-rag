@@ -1,6 +1,55 @@
 from fastapi.testclient import TestClient
 
+import app.main as main_module
 from app.main import app
+from app.settings import get_settings
+
+UPDATED_SETTINGS = {
+    "embedding_base_url": "https://embedding.example.com/v1",
+    "embedding_model": "embedding-next",
+    "embedding_dimensions": 768,
+    "chat_base_url": "https://chat.example.com/v1",
+    "chat_model": "chat-next",
+}
+ADMIN_HEADERS = {"X-Settings-Password": "test-password"}
+
+
+class FakeRuntimeSettingsRepo:
+    stored: dict | None = None
+
+    def __init__(self, settings):
+        pass
+
+    async def get_runtime_settings(self):
+        return self.stored
+
+    async def save_runtime_settings(self, settings):
+        type(self).stored = settings.copy()
+
+
+class FakeEmbeddingClient:
+    def __init__(self, settings):
+        self.settings = settings
+
+    async def embed_texts(self, texts):
+        assert self.settings.embedding_model == UPDATED_SETTINGS["embedding_model"]
+        return [[0.0] for _ in texts]
+
+
+class FailingEmbeddingClient:
+    def __init__(self, settings):
+        pass
+
+    async def embed_texts(self, texts):
+        raise RuntimeError("offline")
+
+
+def configure_runtime_test(monkeypatch):
+    monkeypatch.setenv("SETTINGS_ADMIN_PASSWORD", "test-password")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
+    get_settings.cache_clear()
+    FakeRuntimeSettingsRepo.stored = None
 
 
 def test_health_returns_model_and_embedding_settings():
@@ -17,76 +66,67 @@ def test_health_returns_model_and_embedding_settings():
     }
 
 
-def test_runtime_settings_round_trip(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    from fastapi.testclient import TestClient
-
-    from app.main import create_app
-
-    class FakeEmbeddingClient:
-        def __init__(self, settings):
-            assert settings.embedding_model == "embedding-next"
-
-        async def embed_texts(self, texts):
-            return [[0.0] for _ in texts]
-
-    import app.main as main_module
-
+def test_runtime_settings_are_persisted_and_reloaded(monkeypatch):
+    configure_runtime_test(monkeypatch)
     original_client = main_module.EmbeddingClient
+    original_repo = main_module.SupabaseRepo
     main_module.EmbeddingClient = FakeEmbeddingClient
+    main_module.SupabaseRepo = FakeRuntimeSettingsRepo
     try:
-        client = TestClient(create_app())
-        updated = {
-            "embedding_base_url": "https://embedding.example.com/v1",
-            "embedding_model": "embedding-next",
-            "embedding_dimensions": 768,
-            "chat_base_url": "https://chat.example.com/v1",
-            "chat_model": "chat-next",
-        }
+        client = TestClient(main_module.create_app())
 
-        response = client.put("/api/settings", json=updated)
+        response = client.put("/api/settings", json=UPDATED_SETTINGS, headers=ADMIN_HEADERS)
 
         assert response.status_code == 200
-        assert response.json() == updated
-        persisted = (tmp_path / "runtime_settings.json").read_text()
-        assert "EMBEDDING_MODEL=embedding-next" in persisted
-        assert "API_KEY" not in persisted
+        assert response.json() == UPDATED_SETTINGS
+        assert FakeRuntimeSettingsRepo.stored == UPDATED_SETTINGS
 
         health = client.get("/api/health").json()
         assert health["chat_model"] == "chat-next"
         assert health["embedding_model"] == "embedding-next"
+
+        reloaded_client = TestClient(main_module.create_app())
+        assert reloaded_client.get("/api/settings").json() == UPDATED_SETTINGS
     finally:
         main_module.EmbeddingClient = original_client
+        main_module.SupabaseRepo = original_repo
+        get_settings.cache_clear()
 
 
-def test_runtime_settings_rejects_unavailable_embedding_service(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    from fastapi.testclient import TestClient
-
-    from app.main import create_app
-
-    class FailingEmbeddingClient:
-        def __init__(self, settings):
-            pass
-
-        async def embed_texts(self, texts):
-            raise RuntimeError("offline")
-
-    import app.main as main_module
-
+def test_runtime_settings_reject_missing_or_invalid_password(monkeypatch):
+    configure_runtime_test(monkeypatch)
     original_client = main_module.EmbeddingClient
     main_module.EmbeddingClient = FailingEmbeddingClient
     try:
-        client = TestClient(create_app())
-        response = client.put("/api/settings", json={
-            "embedding_base_url": "https://embedding.example.com/v1",
-            "embedding_model": "embedding-next",
-            "embedding_dimensions": 768,
-            "chat_base_url": "https://chat.example.com/v1",
-            "chat_model": "chat-next",
-        })
+        client = TestClient(main_module.create_app())
 
-        assert response.status_code == 503
-        assert not (tmp_path / "runtime_settings.json").exists()
+        missing = client.put("/api/settings", json=UPDATED_SETTINGS)
+        invalid = client.put(
+            "/api/settings",
+            json=UPDATED_SETTINGS,
+            headers={"X-Settings-Password": "wrong-password"},
+        )
+
+        assert missing.status_code == 401
+        assert invalid.status_code == 401
     finally:
         main_module.EmbeddingClient = original_client
+        get_settings.cache_clear()
+
+
+def test_runtime_settings_rejects_unavailable_embedding_service(monkeypatch):
+    configure_runtime_test(monkeypatch)
+    original_client = main_module.EmbeddingClient
+    original_repo = main_module.SupabaseRepo
+    main_module.EmbeddingClient = FailingEmbeddingClient
+    main_module.SupabaseRepo = FakeRuntimeSettingsRepo
+    try:
+        client = TestClient(main_module.create_app())
+        response = client.put("/api/settings", json=UPDATED_SETTINGS, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 503
+        assert FakeRuntimeSettingsRepo.stored is None
+    finally:
+        main_module.EmbeddingClient = original_client
+        main_module.SupabaseRepo = original_repo
+        get_settings.cache_clear()

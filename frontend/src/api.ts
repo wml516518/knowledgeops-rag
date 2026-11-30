@@ -5,7 +5,14 @@ const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}${path}`, init);
   if (!response.ok) {
-    const detail = await response.text();
+    const rawDetail = await response.text();
+    let detail = rawDetail;
+    try {
+      const parsed = JSON.parse(rawDetail) as { detail?: string };
+      detail = parsed.detail || rawDetail;
+    } catch {
+      // Keep non-JSON error responses intact.
+    }
     throw new Error(detail || `Request failed with ${response.status}`);
   }
   if (response.status === 204) return undefined as T;
@@ -16,10 +23,16 @@ export function getRuntimeSettings(): Promise<RuntimeSettings> {
   return request<RuntimeSettings>('/api/settings');
 }
 
-export function updateRuntimeSettings(settings: RuntimeSettings): Promise<RuntimeSettings> {
+export function updateRuntimeSettings(
+  settings: RuntimeSettings,
+  adminPassword: string
+): Promise<RuntimeSettings> {
   return request<RuntimeSettings>('/api/settings', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Settings-Password': adminPassword
+    },
     body: JSON.stringify(settings)
   });
 }

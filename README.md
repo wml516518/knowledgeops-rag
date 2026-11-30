@@ -51,8 +51,8 @@ npm run dev
 
 ### 启用真实索引和问答
 
-1. 在专用 Supabase 项目的 SQL Editor 中执行 [`supabase/schema.sql`](supabase/schema.sql)，创建表、向量索引和检索函数。若需要保存原文件，再创建与 `SUPABASE_STORAGE_BUCKET` 同名的非公开存储桶。
-2. 按 [`backend/.env.example`](backend/.env.example) 填写 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`EMBEDDING_API_KEY` 和 `CHAT_API_KEY`。默认 Base URL 和模型也可通过页面 `Settings` 调整；嵌入模型和维度保存前会先做连通性检查。向量维度必须与数据库的 `vector(1024)` 一致；更换嵌入模型或维度后，需删除并用同一模型重新索引文档。
+1. 在专用 Supabase 项目的 SQL Editor 中执行 [`supabase/schema.sql`](supabase/schema.sql)，创建表、向量索引、检索函数和运行时设置表。以后若仓库中的 SQL 脚本新增表，也需要重新执行一次。若需要保存原文件，再创建与 `SUPABASE_STORAGE_BUCKET` 同名的非公开存储桶。
+2. 按 [`backend/.env.example`](backend/.env.example) 填写 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`EMBEDDING_API_KEY`、`CHAT_API_KEY` 和 `SETTINGS_ADMIN_PASSWORD`。环境变量里的 Base URL 和模型作为默认值；页面 `Settings` 保存的覆盖值写入 Supabase，嵌入模型和维度保存前会先做连通性检查。设置写入需要管理员口令。向量维度必须与数据库的 `vector(1024)` 一致；更换嵌入模型或维度后，需删除并用同一模型重新索引文档。
 3. 重启后端，上传 [`supabase/seed_documents/`](supabase/seed_documents/) 中的 Markdown 示例之一。这些文件不会被 SQL 脚本自动导入。用 `render-deploy-runbook.md` 试问 `What should I check when a Render deploy fails after build?`，查看答案和 `Sources` 是否指向刚上传的手册。
 
 密钥与服务角色令牌只放在后端环境。前端只需要 `VITE_API_BASE_URL`，不要把密钥写入任何 `VITE_*` 变量。
@@ -77,6 +77,8 @@ npm run dev
 
 ## 运行时模型设置
 
-页面 `Settings` 用于切换 OpenAI 兼容的 Embedding 和 Chat Base URL / 模型，并可设置 Embedding 维度。保存嵌入配置前，后端会用当前环境中的 API Key 做一次真实连通性检查；保存成功后新请求立即使用新配置。配置写入后端工作目录的 `runtime_settings.json`，只保存 Base URL、模型和维度，API Key 和 Supabase 凭据仍只来自环境变量。
+页面 `Settings` 用于切换 OpenAI 兼容的 Embedding 和 Chat Base URL / 模型，并可设置 Embedding 维度。保存嵌入配置前，后端会用当前环境中的 API Key 做一次真实连通性检查；保存成功后新请求立即使用新配置。
 
-注意两点：更换嵌入模型或维度后，必须用同一模型重新索引文档；Render 的文件系统是临时的，`runtime_settings.json` 可能随重启或重新部署丢失，长期保留请在 Render 挂载持久磁盘或继续使用环境变量默认值。当前线上演示未对设置写入加鉴权，公开部署会允许访客修改全局模型配置；如果需要更安全的展示，可以把该接口改为只读或增加口令保护。
+页面写入需要 `SETTINGS_ADMIN_PASSWORD` 中配置的管理员口令，前端通过 `X-Settings-Password` 请求头发送，后端使用常量时间比较校验，口令不会写入 Supabase 或浏览器存储。模型配置保存在 Supabase 的 `runtime_settings` 单行表中，只包含 Base URL、模型和维度；API Key 与 Supabase 凭据仍只来自环境变量。服务重启后会重新加载这行配置，因此不会退回环境变量默认值。
+
+Render 的环境变量会跨服务重启和重新部署保留；除非删除服务、删除变量或在 Render 面板中修改，否则不会丢失。但环境变量不能在网页中直接修改，所以页面可编辑值使用 Supabase 持久化，环境变量只负责默认值和密钥。更换嵌入模型或维度后，仍必须用同一模型重新索引文档。

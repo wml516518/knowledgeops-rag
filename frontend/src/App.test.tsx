@@ -125,12 +125,16 @@ describe('App', () => {
     const modelInput = await screen.findByDisplayValue('text-embedding-v4');
     await user.clear(modelInput);
     await user.type(modelInput, 'embedding-next');
+    await user.type(screen.getByLabelText('Admin password'), 'test-password');
 
     await user.click(screen.getByRole('button', { name: /Save settings/i }));
 
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/settings'),
-      expect.objectContaining({ method: 'PUT' })
+      expect.objectContaining({
+        method: 'PUT',
+        headers: expect.objectContaining({ 'X-Settings-Password': 'test-password' })
+      })
     );
     expect(await screen.findByText(/settings updated; reindex documents/i)).toBeInTheDocument();
     expect(screen.getByDisplayValue('embedding-next')).toBeInTheDocument();

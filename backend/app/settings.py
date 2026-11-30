@@ -35,13 +35,15 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     supabase_storage_bucket: str = "knowledgeops-documents"
 
+    settings_admin_password: str = ""
+
     allowed_origins: str = (
         "https://wml.ailoong.net.cn,"
         "http://localhost:5173,http://127.0.0.1:5173,"
         "http://localhost:5174,http://127.0.0.1:5174"
     )
 
-    model_config = SettingsConfigDict(env_file=(".env", "runtime_settings.json"), env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
     @property
     def origins(self) -> list[str]:
