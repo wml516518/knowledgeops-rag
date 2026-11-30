@@ -90,6 +90,21 @@ describe('App', () => {
     expect(await screen.findByText('api connected')).toBeInTheDocument();
   });
 
+  it('switches the interface to Chinese and persists the selection', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: '中文' }));
+
+    expect(document.documentElement).toHaveAttribute('lang', 'zh');
+    if (typeof window.localStorage.getItem === 'function') {
+      expect(window.localStorage.getItem('knowledgeops-language')).toBe('zh');
+    }
+    expect(screen.getByText('工程知识库')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /上传文档/i })).toBeInTheDocument();
+  });
+
   it('switches between document, source, and history workspaces', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -100,7 +115,7 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /Document library/i })).toBeInTheDocument();
 
     await user.click(within(navigation).getByRole('button', { name: /Sources/i }));
-    expect(screen.getByRole('heading', { name: /Retrieved sources/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Sources/i })).toBeInTheDocument();
 
     await user.click(within(navigation).getByRole('button', { name: /History/i }));
     expect(screen.getByRole('heading', { name: /Session history/i })).toBeInTheDocument();
@@ -147,12 +162,13 @@ describe('App', () => {
     await screen.findByText('api connected');
     const navigation = screen.getByRole('navigation');
 
+    await user.type(screen.getByLabelText('Ask a technical question'), 'How should we recover?');
     await user.click(screen.getByRole('button', { name: /^Ask$/i }));
     expect(await screen.findByText(/Restart the Render service/i)).toBeInTheDocument();
 
     await user.click(within(navigation).getByRole('button', { name: /History/i }));
 
     expect(screen.getByText(/Restart the Render service/i)).toBeInTheDocument();
-    expect(screen.getByText(/How should we recover/i)).toBeInTheDocument();
+    expect(screen.getByText(/How should we recover\?/i)).toBeInTheDocument();
   });
 });

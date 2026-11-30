@@ -54,6 +54,12 @@ button:disabled {
   gap: 8px;
 }
 
+.sidebar .language-switch {
+  border-top: 1px solid #3d3a34;
+  margin-top: auto;
+  padding-top: 14px;
+}
+
 .sidebar button {
   background: transparent;
   border: 0;
@@ -104,6 +110,24 @@ button:disabled {
   line-height: 1;
   margin: 0;
   max-width: 720px;
+}
+
+:lang(zh) .topbar h1 {
+  font-size: clamp(26px, 3.7vw, 40px);
+  line-height: 1.2;
+}
+
+:lang(zh) {
+  letter-spacing: 0.01em;
+}
+
+:lang(zh) .settings-card label,
+:lang(zh) .settings-card legend,
+:lang(zh) .upload-card label,
+:lang(zh) .ask-card label,
+:lang(zh) .topbar p,
+:lang(zh) .right-panel > section > p {
+  letter-spacing: 0.04em;
 }
 
 .upload-link,
