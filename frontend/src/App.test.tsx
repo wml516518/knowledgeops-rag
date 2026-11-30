@@ -130,6 +130,52 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /Session history/i })).toBeInTheDocument();
   });
 
+  it('explains when document indexing is blocked by the embedding quota', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('api connected');
+    await user.click(
+      within(screen.getByRole('navigation')).getByRole('button', { name: /Documents/i })
+    );
+    await user.upload(
+      screen.getByLabelText(/Upload PDF, TXT, or Markdown/i),
+      new File(['embedding test'], 'embedding-test.txt', { type: 'text/plain' })
+    );
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ detail: 'embedding_quota_exhausted' }, 503)
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Index document$/i }));
+
+    expect(
+      await screen.findByText(/Embedding account quota is exhausted/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText('embedding_quota_exhausted')).not.toBeInTheDocument();
+  });
+
+  it('explains when embedding requests remain rate limited', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('api connected');
+    await user.click(
+      within(screen.getByRole('navigation')).getByRole('button', { name: /Documents/i })
+    );
+    await user.upload(
+      screen.getByLabelText(/Upload PDF, TXT, or Markdown/i),
+      new File(['embedding test'], 'embedding-test.txt', { type: 'text/plain' })
+    );
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ detail: 'embedding_rate_limit_or_quota' }, 503)
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Index document$/i }));
+
+    expect(
+      await screen.findByText(/Embedding provider is still rate limiting requests/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText('embedding_rate_limit_or_quota')).not.toBeInTheDocument();
+  });
+
   it('loads and switches to the settings workspace', async () => {
     const user = userEvent.setup();
     render(<App />);

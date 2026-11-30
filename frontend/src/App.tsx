@@ -51,6 +51,8 @@ const translations = {
     insufficientEvidence: '资料不足，暂不作答',
     serviceUnavailable: '问答服务暂不可用，请稍后重试。',
     libraryUnavailable: '文档库暂不可用，未加载示例数据。',
+    embeddingQuotaExhausted: 'Embedding 账户额度已用尽，请在模型服务商控制台充值，或更换可用的 Embedding API。',
+    embeddingRateLimited: 'Embedding 服务持续限流。请稍后重试；若反复出现，请降低并发或更换 Embedding API。',
     helpful: '有帮助',
     notHelpful: '回答有误',
     feedbackSaved: '反馈已保存',
@@ -161,6 +163,8 @@ const translations = {
     insufficientEvidence: 'Insufficient evidence',
     serviceUnavailable: 'Answer service unavailable. Please try again later.',
     libraryUnavailable: 'Document library unavailable. Sample data has not been loaded.',
+    embeddingQuotaExhausted: 'Embedding account quota is exhausted. Recharge the embedding provider or switch to a usable Embedding API.',
+    embeddingRateLimited: 'Embedding provider is still rate limiting requests. Retry later, lower concurrency, or switch to another Embedding API.',
     helpful: 'Helpful',
     notHelpful: 'Incorrect answer',
     feedbackSaved: 'Feedback saved',
@@ -409,7 +413,12 @@ function App() {
       setStatus(copy.documentIndexed);
       setActiveView('documents');
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : copy.uploadFailed);
+      const message = error instanceof Error ? error.message : copy.uploadFailed;
+      const translatedMessage = {
+        embedding_quota_exhausted: copy.embeddingQuotaExhausted,
+        embedding_rate_limit_or_quota: copy.embeddingRateLimited
+      }[message];
+      setStatus(translatedMessage ?? message);
     } finally {
       setIsUploading(false);
     }
