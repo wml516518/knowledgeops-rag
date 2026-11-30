@@ -20,20 +20,19 @@ def chunk_text(
             chunks.append(normalized[start:end])
             if end == len(normalized):
                 break
-            start = max(0, end - current_overlap)
+            start = end - min(current_overlap, current_max_chars - 1)
         return chunks
 
     chunks = split(max_chars, overlap)
     if len(chunks) <= max_chunks:
         return chunks
 
-    # A public demo must remain bounded, but long runbooks should not be rejected.
-    # First reduce redundant overlap, then expand chunk size within provider limits.
-    overlap = max(1, min(overlap, max_chars // 10))
-    chunks = split(max_chars, overlap)
+    # Long runbooks should still be indexed within the demo's fixed embedding budget.
+    # Use a 1-character overlap so the effective step stays at max_chars - 1.
+    chunks = split(max_chars, 1)
     if len(chunks) <= max_chunks:
         return chunks
 
-    target_steps = max(2, max_chunks + 1)
-    step = max(1, (len(normalized) + target_steps - 1) // target_steps)
-    return split(min(step + overlap, len(normalized)), overlap)
+    # Guarantee the public-demo limit for arbitrarily long extracted text.
+    max_content_per_chunk = max(1, (len(normalized) + max_chunks - 1) // max_chunks)
+    return split(max_content_per_chunk, 0)
