@@ -9,7 +9,7 @@ const originalFetch = globalThis.fetch;
 
 const defaultSettings: RuntimeSettings = {
   embedding_base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-  embedding_model: 'text-embedding-v4',
+  embedding_model: 'text-embedding-v3',
   embedding_dimensions: 1024,
   chat_base_url: 'https://api.deepseek.com',
   chat_model: 'deepseek-V4-flash'
@@ -37,6 +37,7 @@ function jsonResponse(data: unknown, status = 200): Response {
 }
 
 beforeEach(() => {
+  vi.stubEnv('VITE_API_BASE_URL', '/apps/knowledgeops-rag/api');
   globalThis.fetch = fetchMock;
   fetchMock.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
@@ -112,7 +113,7 @@ describe('App', () => {
 
     await user.click(within(navigation).getByRole('button', { name: /Settings/i }));
     expect(await screen.findByRole('heading', { name: /Runtime model settings/i })).toBeInTheDocument();
-    expect(screen.getByDisplayValue('text-embedding-v4')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('text-embedding-v3')).toBeInTheDocument();
     expect(screen.getByDisplayValue('deepseek-V4-flash')).toBeInTheDocument();
   });
 
@@ -122,7 +123,7 @@ describe('App', () => {
     const navigation = screen.getByRole('navigation');
 
     await user.click(within(navigation).getByRole('button', { name: /Settings/i }));
-    const modelInput = await screen.findByDisplayValue('text-embedding-v4');
+    const modelInput = await screen.findByDisplayValue('text-embedding-v3');
     await user.clear(modelInput);
     await user.type(modelInput, 'embedding-next');
     await user.type(screen.getByLabelText('Admin password'), 'test-password');

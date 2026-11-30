@@ -25,7 +25,7 @@ type HistoryEntry = {
 
 const defaultRuntimeSettings: RuntimeSettings = {
   embedding_base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-  embedding_model: 'text-embedding-v4',
+  embedding_model: 'text-embedding-v3',
   embedding_dimensions: 1024,
   chat_base_url: 'https://api.deepseek.com',
   chat_model: 'deepseek-V4-flash'
