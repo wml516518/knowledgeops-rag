@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -32,6 +34,7 @@ class DocumentSummary(BaseModel):
 
 
 class Citation(BaseModel):
+    chunk_id: str = ""
     document_id: str
     document_title: str
     content: str
@@ -44,6 +47,21 @@ class AskRequest(BaseModel):
     match_count: int = Field(default=5, ge=1, le=8)
 
 
+class AnswerClaim(BaseModel):
+    text: str
+    source_ids: list[str]
+    evidence_quote: str
+
+
 class AskResponse(BaseModel):
     answer: str
     citations: list[Citation]
+    status: Literal["grounded", "insufficient_evidence"] = "grounded"
+    claims: list[AnswerClaim] = Field(default_factory=list)
+    validation: str = "not_checked"
+    trace_id: str | None = None
+
+
+class FeedbackRequest(BaseModel):
+    helpful: bool
+    reason: Literal["correct", "missing_context", "incorrect_answer", "wrong_source", "other"] = "other"

@@ -10,6 +10,7 @@ export type DocumentSummary = {
 };
 
 export type Citation = {
+  chunk_id?: string;
   document_id: string;
   document_title: string;
   content: string;
@@ -28,4 +29,9 @@ export type RuntimeSettings = {
 export type AskResponse = {
   answer: string;
   citations: Citation[];
+  status?: 'grounded' | 'insufficient_evidence';
+  validation?: string;
+  trace_id?: string;
+  claims?: Array<{ text: string; source_ids: string[]; evidence_quote: string }>;
+
 };

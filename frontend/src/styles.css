@@ -534,3 +534,12 @@ button:disabled {
     padding: 13px;
   }
 }
+
+.quality-note { border-left: 3px solid #63a894; padding: 0.8rem 1rem; margin-bottom: 1rem; background: #f0f7f3; }
+.quality-note p, .evidence-details p { font-size: 0.85rem; line-height: 1.6; }
+.evidence-details { margin-top: 1rem; }
+.evidence-details summary { cursor: pointer; }
+.evidence-details blockquote { margin: 0.6rem 0; padding-left: 1rem; border-left: 2px solid #9aa8a0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-row { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; margin-top: 1rem; }
+.feedback-row label { display: grid; gap: 0.3rem; font-size: 0.8rem; }
+.feedback-row select { max-width: 100%; padding: 0.5rem; }

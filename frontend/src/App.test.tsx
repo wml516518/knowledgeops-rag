@@ -17,8 +17,13 @@ const defaultSettings: RuntimeSettings = {
 
 const answer: AskResponse = {
   answer: 'Restart the Render service and inspect deployment logs.',
+  status: 'grounded',
+  validation: 'references_and_quotes_checked',
+  trace_id: 'quality-trace',
+  claims: [{ text: 'Inspect deployment logs.', source_ids: ['chunk-1'], evidence_quote: 'runtime logs' }],
   citations: [
     {
+      chunk_id: 'chunk-1',
       document_id: 'doc-render',
       document_title: 'Render Deploy Runbook',
       content: 'Check build logs, runtime logs, and health checks.',
@@ -32,6 +37,7 @@ function jsonResponse(data: unknown, status = 200): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
+    text: async () => JSON.stringify(data),
     json: async () => data
   } as Response;
 }
@@ -57,6 +63,9 @@ beforeEach(() => {
     }
     if (path.endsWith('/api/ask')) {
       return jsonResponse(answer);
+    }
+    if (path.endsWith('/feedback')) {
+      return jsonResponse({}, 204);
     }
     throw new Error(`Unexpected request: ${path}`);
   });
@@ -170,5 +179,68 @@ describe('App', () => {
 
     expect(screen.getByText(/Restart the Render service/i)).toBeInTheDocument();
     expect(screen.getByText(/How should we recover\?/i)).toBeInTheDocument();
+  });
+});
+
+
+describe('answer quality', () => {
+  it('does not present initial sample citations as retrieved evidence', async () => {
+    render(<App />);
+    await screen.findByText('api connected');
+    expect(screen.queryByText('Render Deploy Runbook')).not.toBeInTheDocument();
+  });
+
+  it('shows citation-validation limits and numbered evidence for grounded answers', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('api connected');
+    await user.type(screen.getByLabelText('Ask a technical question'), 'How should we recover?');
+    await user.click(screen.getByRole('button', { name: /^Ask$/i }));
+    expect(await screen.findByText('Source IDs and quotes checked')).toBeInTheDocument();
+    expect(screen.getByText(/does not guarantee factual correctness/i)).toBeInTheDocument();
+    expect(screen.getByText('[S1] Render Deploy Runbook')).toBeInTheDocument();
+  });
+
+  it('shows service failures and does not add them to answer history', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('api connected');
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: 'rag_service_unavailable' }, 503));
+    await user.type(screen.getByLabelText('Ask a technical question'), 'How should we recover?');
+    await user.click(screen.getByRole('button', { name: /^Ask$/i }));
+    expect(await screen.findByText('Answer service unavailable. Please try again later.')).toBeInTheDocument();
+    expect(screen.queryByText('demo mode')).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: /History/i }));
+    expect(screen.getByText('No session history')).toBeInTheDocument();
+  });
+
+  it('submits an answer feedback record with the trace id', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('api connected');
+    await user.type(screen.getByLabelText('Ask a technical question'), 'How should we recover?');
+    await user.click(screen.getByRole('button', { name: /^Ask$/i }));
+    await screen.findByText(/Restart the Render service/i);
+    await user.click(screen.getByRole('button', { name: 'Helpful' }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/apps/knowledgeops-rag/api/answers/quality-trace/feedback',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ helpful: true, reason: 'correct' })
+      })
+    );
+    expect(await screen.findByText('Feedback saved')).toBeInTheDocument();
+  });
+
+  it('labels insufficient evidence without an answer-generated status', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('api connected');
+    fetchMock.mockResolvedValueOnce(jsonResponse({ answer: 'Sources are insufficient.', citations: [],
+      status: 'insufficient_evidence', claims: [], validation: 'insufficient_evidence' }));
+    await user.type(screen.getByLabelText('Ask a technical question'), 'What is next year revenue?');
+    await user.click(screen.getByRole('button', { name: /^Ask$/i }));
+    expect(await screen.findAllByText('Insufficient evidence')).not.toHaveLength(0);
+    expect(screen.queryByText('answer generated')).not.toBeInTheDocument();
   });
 });

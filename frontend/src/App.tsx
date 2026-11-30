@@ -11,8 +11,7 @@ import {
   Upload
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { askQuestion, deleteDocument, getRuntimeSettings, listDocuments, resetDemoData, updateRuntimeSettings, uploadDocument } from './api';
-import { fallbackCitations, fallbackDocuments } from './mockData';
+import { askQuestion, submitFeedback, deleteDocument, getRuntimeSettings, listDocuments, resetDemoData, updateRuntimeSettings, uploadDocument } from './api';
 import type { AskResponse, DocumentSummary, RuntimeSettings } from './types';
 
 type WorkspaceView = 'ask' | 'documents' | 'sources' | 'history' | 'settings';
@@ -47,6 +46,21 @@ const views: Array<{
 
 const translations = {
   zh: {
+    referencesChecked: '来源与原文引句已校验',
+    validationLimit: '这表示引用存在于检索原文中，不能保证结论完全正确，请核对证据。',
+    insufficientEvidence: '资料不足，暂不作答',
+    serviceUnavailable: '问答服务暂不可用，请稍后重试。',
+    libraryUnavailable: '文档库暂不可用，未加载示例数据。',
+    helpful: '有帮助',
+    notHelpful: '回答有误',
+    feedbackSaved: '反馈已保存',
+    feedbackFailed: '反馈保存失败，请重试',
+    feedbackReason: '问题类型',
+    wrongAnswer: '回答不准确',
+    missingContext: '缺少相关资料',
+    wrongSource: '引用不相关',
+    similarityHint: '语义相似度不是答案准确率。',
+
     answerGenerated: '已生成回答',
     apiConnected: 'API 已连接',
     questionFailed: '问题处理失败',
@@ -73,7 +87,6 @@ const translations = {
     reindexTitle: '修改 Embedding 后需重建索引',
     reindexWarning: '现有向量使用上一次的 Embedding 模型和维度。修改任一项后，请先删除旧文档，再重新上传并索引，之后才能继续提问。',
     vectorEmbedding: '向量数据库 Embedding',
-    demoMode: '演示模式',
     documentDeleted: '文档已删除',
     documentIndexed: '文档已索引',
     documents: '文档',
@@ -143,6 +156,21 @@ const translations = {
     activeCitations: '当前引用'
   },
   en: {
+    referencesChecked: 'Source IDs and quotes checked',
+    validationLimit: 'This checks references against retrieved text; it does not guarantee factual correctness. Review the evidence.',
+    insufficientEvidence: 'Insufficient evidence',
+    serviceUnavailable: 'Answer service unavailable. Please try again later.',
+    libraryUnavailable: 'Document library unavailable. Sample data has not been loaded.',
+    helpful: 'Helpful',
+    notHelpful: 'Incorrect answer',
+    feedbackSaved: 'Feedback saved',
+    feedbackFailed: 'Could not save feedback. Please retry.',
+    feedbackReason: 'Issue type',
+    wrongAnswer: 'Incorrect answer',
+    missingContext: 'Missing context',
+    wrongSource: 'Irrelevant sources',
+    similarityHint: 'Semantic similarity is not answer accuracy.',
+
     answerGenerated: 'answer generated',
     apiConnected: 'api connected',
     questionFailed: 'Question failed.',
@@ -169,7 +197,6 @@ const translations = {
     reindexTitle: 'Embedding changes require reindexing',
     reindexWarning: 'Existing vectors use the previous embedding model and dimensions. After changing either value, delete and upload documents again before asking new questions.',
     vectorEmbedding: 'Vector database embedding',
-    demoMode: 'demo mode',
     documentDeleted: 'document deleted',
     documentIndexed: 'document indexed',
     documents: 'documents',
@@ -247,13 +274,16 @@ function App() {
     return savedLanguage === 'zh' ? 'zh' : 'en';
   });
   const [activeView, setActiveView] = useState<WorkspaceView>('ask');
-  const [documents, setDocuments] = useState<DocumentSummary[]>(fallbackDocuments);
+  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState<AskResponse>({
     answer: '',
-    citations: fallbackCitations
+    citations: []
   });
   const [status, setStatus] = useState('');
+  const [answerFailed, setAnswerFailed] = useState(false);
+  const [feedbackState, setFeedbackState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  const [feedbackReason, setFeedbackReason] = useState('incorrect_answer');
   const [isAsking, setIsAsking] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadTags, setUploadTags] = useState('deploy, api');
@@ -281,8 +311,8 @@ function App() {
       setDocuments(items.length ? items : []);
       setStatus(copy.apiConnected);
     } catch {
-      setDocuments(fallbackDocuments);
-      setStatus(copy.demoMode);
+      setDocuments([]);
+      setStatus(copy.libraryUnavailable);
     }
   }
 
@@ -325,6 +355,8 @@ function App() {
     if (!question.trim() || isAsking) return;
     const prompt = question.trim();
     setIsAsking(true);
+    setAnswerFailed(false);
+    setFeedbackState('idle');
     try {
       const response = await askQuestion(prompt);
       setAnswer(response);
@@ -342,15 +374,27 @@ function App() {
         },
         ...current
       ]);
-      setStatus(copy.answerGenerated);
+      setStatus(response.status === 'insufficient_evidence' ? copy.insufficientEvidence : copy.answerGenerated);
     } catch (error) {
       setAnswer({
-        answer: error instanceof Error ? error.message : copy.questionFailed,
+        answer: copy.serviceUnavailable,
         citations: []
       });
-      setStatus(copy.demoMode);
+      setAnswerFailed(true);
+      setStatus(copy.questionFailed);
     } finally {
       setIsAsking(false);
+    }
+  }
+
+  async function sendFeedback(helpful: boolean) {
+    if (!answer.trace_id) return;
+    setFeedbackState('saving');
+    try {
+      await submitFeedback(answer.trace_id, helpful, helpful ? 'correct' : feedbackReason);
+      setFeedbackState('saved');
+    } catch {
+      setFeedbackState('failed');
     }
   }
 
@@ -388,10 +432,10 @@ function App() {
     if (!confirmed) return;
     try {
       await resetDemoData();
-      setDocuments(fallbackDocuments);
+      setDocuments([]);
       setAnswer({
         answer: copy.resetDemoData,
-        citations: fallbackCitations
+        citations: []
       });
       setHistoryEntries([]);
       setStatus(copy.resetStatus);
@@ -424,6 +468,8 @@ function App() {
   }
 
   function restoreHistory(entry: HistoryEntry) {
+    setAnswerFailed(false);
+    setFeedbackState('idle');
     setQuestion(entry.question);
     setAnswer(entry.response);
     setActiveView('ask');
@@ -540,10 +586,10 @@ function App() {
     return (
       <section className="panel-grid" aria-label={copy.retrievedSources}>
         {answer.citations.length ? (
-          answer.citations.map((citation) => (
+          answer.citations.map((citation, index) => (
             <article className="source-card" key={`${citation.document_id}-${citation.chunk_index}`}>
               <div>
-                <strong>{citation.document_title}</strong>
+                <strong>[S{index + 1}] {citation.document_title}</strong>
                 <span>{Math.round(citation.similarity * 100)}% {copy.matchLabel} · {copy.chunkLabel} {citation.chunk_index}</span>
               </div>
               <p>{citation.content}</p>
@@ -685,7 +731,34 @@ function App() {
 
             <section className="answer-card">
               <p>{copy.answerPreview}</p>
-              <article>{answer.answer || copy.answerPlaceholder}</article>
+              {answer.status === 'grounded' && answer.validation === 'references_and_quotes_checked' && (
+                <div className="quality-note"><strong>{copy.referencesChecked}</strong><p>{copy.validationLimit}</p></div>
+              )}
+              {answer.status === 'insufficient_evidence' && <strong>{copy.insufficientEvidence}</strong>}
+              <article role={answerFailed ? 'alert' : undefined} style={{ whiteSpace: 'pre-wrap' }}>{answer.answer || copy.answerPlaceholder}</article>
+              {answer.claims && answer.claims.length > 0 && (
+                <details className="evidence-details">
+                  <summary>{copy.groundEvidence}</summary>
+                  {answer.claims.map((claim, index) => <div key={index}>
+                    <p>{claim.text}</p><blockquote>{claim.evidence_quote}</blockquote>
+                  </div>)}
+                  <p>{copy.similarityHint}</p>
+                </details>
+              )}
+              {answer.trace_id && !answerFailed && (
+                <div className="feedback-row">
+                  <label>{copy.feedbackReason}<select aria-label={copy.feedbackReason} value={feedbackReason}
+                    onChange={(event) => setFeedbackReason(event.target.value)}>
+                    <option value="incorrect_answer">{copy.wrongAnswer}</option>
+                    <option value="missing_context">{copy.missingContext}</option>
+                    <option value="wrong_source">{copy.wrongSource}</option>
+                  </select></label>
+                  <button type="button" disabled={feedbackState === 'saving' || feedbackState === 'saved'} onClick={() => sendFeedback(true)}>{copy.helpful}</button>
+                  <button type="button" disabled={feedbackState === 'saving' || feedbackState === 'saved'} onClick={() => sendFeedback(false)}>{copy.notHelpful}</button>
+                  {feedbackState === 'saved' && <span role="status">{copy.feedbackSaved}</span>}
+                  {feedbackState === 'failed' && <span role="alert">{copy.feedbackFailed}</span>}
+                </div>
+              )}
             </section>
           </>
         )}

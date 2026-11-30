@@ -71,3 +71,10 @@ export function deleteDocument(documentId: string): Promise<void> {
 export function resetDemoData(): Promise<void> {
   return request<void>('/api/reset', { method: 'POST' });
 }
+
+export function submitFeedback(traceId: string, helpful: boolean, reason: string): Promise<void> {
+  return request<void>(`/api/answers/${encodeURIComponent(traceId)}/feedback`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ helpful, reason })
+  });
+}
