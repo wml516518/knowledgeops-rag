@@ -37,7 +37,7 @@ function jsonResponse(data: unknown, status = 200): Response {
 }
 
 beforeEach(() => {
-  vi.stubEnv('VITE_API_BASE_URL', '/apps/knowledgeops-rag/api');
+  vi.stubEnv('VITE_API_BASE_URL', '/apps/knowledgeops-rag');
   globalThis.fetch = fetchMock;
   fetchMock.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
@@ -131,7 +131,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: /Save settings/i }));
 
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/settings'),
+      '/apps/knowledgeops-rag/api/settings',
       expect.objectContaining({
         method: 'PUT',
         headers: expect.objectContaining({ 'X-Settings-Password': 'test-password' })
