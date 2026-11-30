@@ -26,3 +26,12 @@ def test_oversized_long_text_is_chunked_adaptively_to_demo_limit():
     assert 1 <= len(chunks) <= 80
     assert all(len(chunk) <= 1200 for chunk in chunks)
     assert all(bool(chunk.strip()) for chunk in chunks)
+
+
+def test_extremely_long_text_never_exceeds_hard_demo_limit():
+    text = "".join(f"部署文档第{i}段。检查日志、启动命令、端口和环境变量。" for i in range(220000))
+
+    chunks = chunk_text(text, max_chars=1200, overlap=160, max_chunks=80)
+
+    assert len(chunks) <= 80
+    assert all(bool(chunk.strip()) for chunk in chunks)
