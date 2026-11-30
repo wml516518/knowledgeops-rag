@@ -1,11 +1,12 @@
+import logging
 import secrets
+import uuid
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.chat_client import ChatClient
 from app.chunking import chunk_text
-from app.demo_data import DEMO_DOCUMENTS, demo_answer
 from app.embeddings import EmbeddingClient, EmbeddingConfigError
 from app.files import extract_text, validate_upload_name
 from app.rag import RagService
@@ -15,9 +16,13 @@ from app.schemas import (
     DocumentSummary,
     HealthResponse,
     UpdateRuntimeSettings,
+    FeedbackRequest,
 )
 from app.settings import RuntimeSettings, get_settings
 from app.supabase_repo import SupabaseRepo
+
+
+logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
@@ -113,7 +118,8 @@ def create_app() -> FastAPI:
             repo = SupabaseRepo(runtime)
             return [DocumentSummary(**item) for item in await repo.list_documents()]
         except Exception:
-            return DEMO_DOCUMENTS
+            logger.exception("document_library_request_failed")
+            raise HTTPException(status_code=503, detail="document_library_unavailable")
 
     @app.post("/api/documents", response_model=DocumentSummary)
     async def upload_document(
@@ -194,7 +200,24 @@ def create_app() -> FastAPI:
         except HTTPException:
             raise
         except Exception:
-            return demo_answer(request.question)
+            logger.exception("rag_request_failed")
+            raise HTTPException(status_code=503, detail="rag_service_unavailable")
+
+    @app.post("/api/answers/{trace_id}/feedback", status_code=204)
+    async def answer_feedback(
+        trace_id: str,
+        payload: FeedbackRequest,
+        runtime: RuntimeSettings = Depends(get_runtime),
+    ) -> None:
+        try:
+            uuid.UUID(trace_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="invalid_trace_id")
+        try:
+            await SupabaseRepo(runtime).save_feedback(trace_id, payload.model_dump())
+        except Exception:
+            logger.exception("answer_feedback_save_failed trace_id=%s", trace_id)
+            raise HTTPException(status_code=503, detail="feedback_unavailable")
 
     return CORSMiddleware(
         app=app,

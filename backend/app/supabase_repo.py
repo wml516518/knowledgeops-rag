@@ -41,18 +41,34 @@ class SupabaseRepo:
     async def match_chunks(
         self,
         embedding: list[float],
+        query_text: str,
         match_count: int = 5,
         similarity_threshold: float = 0.2,
     ) -> list[dict]:
+        params = {
+            "query_embedding": embedding,
+            "match_count": match_count,
+            "similarity_threshold": similarity_threshold,
+            "expected_embedding_model": self.settings.embedding_model,
+            "expected_embedding_dimensions": self.settings.embedding_dimensions,
+        }
         response = self.client.rpc(
-            "match_document_chunks",
-            {
-                "query_embedding": embedding,
-                "match_count": match_count,
-                "similarity_threshold": similarity_threshold,
-            },
+            "match_document_chunks_hybrid_v2", {**params, "query_text": query_text}
         ).execute()
         return response.data or []
+
+    async def save_answer_trace(self, question: str, response: dict, metadata: dict) -> None:
+        self.client.table("answer_traces").insert({
+            "id": metadata["trace_id"], "question": question,
+            "response": response, "metadata": metadata,
+            "chat_model": self.settings.chat_model,
+            "embedding_model": self.settings.embedding_model,
+        }).execute()
+
+    async def save_feedback(self, trace_id: str, feedback: dict) -> None:
+        self.client.table("answer_feedback").upsert(
+            {"trace_id": trace_id, **feedback}, on_conflict="trace_id"
+        ).execute()
 
     async def list_documents(self) -> list[dict]:
         response = self.client.table("documents").select("*").order("created_at", desc=True).execute()
@@ -83,6 +99,8 @@ class SupabaseRepo:
                 "file_type": file_type,
                 "tags": tags,
                 "status": "indexed",
+                "embedding_model": self.settings.embedding_model,
+                "embedding_dimensions": self.settings.embedding_dimensions,
                 "chunk_count": len(chunks),
                 "storage_path": storage_path,
             }
@@ -107,6 +125,9 @@ class SupabaseRepo:
 
     async def reset_demo(self) -> None:
         self.client.table("chat_sessions").delete().neq(
+            "id", "00000000-0000-0000-0000-000000000000"
+        ).execute()
+        self.client.table("answer_traces").delete().neq(
             "id", "00000000-0000-0000-0000-000000000000"
         ).execute()
         self.client.table("documents").delete().neq(

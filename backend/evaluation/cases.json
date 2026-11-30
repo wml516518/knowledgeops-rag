@@ -1,0 +1,448 @@
+[
+  {
+    "id": "case-001",
+    "question": "What should I inspect first when a Render deployment fails after build?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "runtime logs"
+    ]
+  },
+  {
+    "id": "case-002",
+    "question": "Which environment variables commonly cause Render runtime failures?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "environment variables"
+    ]
+  },
+  {
+    "id": "case-003",
+    "question": "How should a Python service read the Render port?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "PORT"
+    ]
+  },
+  {
+    "id": "case-004",
+    "question": "What happens when the service binds to the wrong port?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "wrong port"
+    ]
+  },
+  {
+    "id": "case-005",
+    "question": "Where should a FastAPI health check return status 200?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "health check"
+    ]
+  },
+  {
+    "id": "case-006",
+    "question": "Why can the first request be slow on the free plan?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "cold starts"
+    ]
+  },
+  {
+    "id": "case-007",
+    "question": "What is a safe Python pattern for starting Uvicorn?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "Uvicorn"
+    ]
+  },
+  {
+    "id": "case-008",
+    "question": "How do I find the cause of a successful build that has no live service?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "runtime logs"
+    ]
+  },
+  {
+    "id": "case-009",
+    "question": "What should I verify after setting the start command?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "start command"
+    ]
+  },
+  {
+    "id": "case-010",
+    "question": "Which symptoms are common after a deploy build succeeds?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "missing environment variables"
+    ]
+  },
+  {
+    "id": "case-011",
+    "question": "Does Render supply its application port?",
+    "should_answer": true,
+    "expected_document_title": "Render Deploy Runbook",
+    "expected_answer_terms": [
+      "PORT"
+    ]
+  },
+  {
+    "id": "case-012",
+    "question": "What belongs in Pydantic models?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "request",
+      "response",
+      "contracts"
+    ]
+  },
+  {
+    "id": "case-013",
+    "question": "Where should file type and size be validated?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "file upload",
+      "validate"
+    ]
+  },
+  {
+    "id": "case-014",
+    "question": "Which validation should happen before parsing an upload?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "file extension",
+      "file size"
+    ]
+  },
+  {
+    "id": "case-015",
+    "question": "What status code should an unsupported file receive?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "400"
+    ]
+  },
+  {
+    "id": "case-016",
+    "question": "Where should service orchestration live?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "service orchestration"
+    ]
+  },
+  {
+    "id": "case-017",
+    "question": "Where should persistence logic stay?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "persistence"
+    ]
+  },
+  {
+    "id": "case-018",
+    "question": "Can the frontend call the model provider directly?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "never",
+      "backend"
+    ]
+  },
+  {
+    "id": "case-019",
+    "question": "Where should AI provider API keys be stored?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "backend"
+    ]
+  },
+  {
+    "id": "case-020",
+    "question": "How should oversized files be handled?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "clear 400"
+    ]
+  },
+  {
+    "id": "case-021",
+    "question": "Which response code means the request was invalid?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "400"
+    ]
+  },
+  {
+    "id": "case-022",
+    "question": "What does a request validation model define?",
+    "should_answer": true,
+    "expected_document_title": "FastAPI API Guide",
+    "expected_answer_terms": [
+      "Pydantic"
+    ]
+  },
+  {
+    "id": "case-023",
+    "question": "Which extension stores vectors in Supabase Postgres?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "pgvector"
+    ]
+  },
+  {
+    "id": "case-024",
+    "question": "What column type is used for 1024-dimensional embeddings?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "vector(1024)"
+    ]
+  },
+  {
+    "id": "case-025",
+    "question": "How is cosine distance converted to similarity?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "1 - (embedding <=> query_embedding)"
+    ]
+  },
+  {
+    "id": "case-026",
+    "question": "What should a retrieval function return for each matching chunk?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "document titles",
+      "similarity"
+    ]
+  },
+  {
+    "id": "case-027",
+    "question": "Which embedding model has 1024 dimensions in this guide?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "text-embedding-v3"
+    ]
+  },
+  {
+    "id": "case-028",
+    "question": "Must original raw files always be stored?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "optional",
+      "optional. keeping"
+    ]
+  },
+  {
+    "id": "case-029",
+    "question": "When should raw files be saved to Storage?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "download",
+      "audit"
+    ]
+  },
+  {
+    "id": "case-030",
+    "question": "What information is enough for a lightweight demo?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "chunks",
+      "metadata"
+    ]
+  },
+  {
+    "id": "case-031",
+    "question": "Which operator calculates cosine distance in the notes?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "<=>"
+    ]
+  },
+  {
+    "id": "case-032",
+    "question": "What is stored for each matching chunk besides content?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "document titles"
+    ]
+  },
+  {
+    "id": "case-033",
+    "question": "What should embeddings be stored with?",
+    "should_answer": true,
+    "expected_document_title": "Supabase Vector Notes",
+    "expected_answer_terms": [
+      "pgvector"
+    ]
+  },
+  {
+    "id": "case-034",
+    "question": "How do I reset the company payroll password?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-035",
+    "question": "What is next quarter's revenue forecast?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-036",
+    "question": "Which employee owns the production database?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-037",
+    "question": "How do I enable the unreleased SSO provider?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-038",
+    "question": "What SLA has the legal team approved?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-039",
+    "question": "How many customers use the private beta?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-040",
+    "question": "What is the emergency phone number for the on-call manager?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-041",
+    "question": "How do I migrate the legacy Oracle database?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-042",
+    "question": "Which security audit was completed last month?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-043",
+    "question": "What are my remaining vacation days?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-044",
+    "question": "How do I configure Kubernetes ingress?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-045",
+    "question": "Which cloud region is required by compliance?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-046",
+    "question": "What is the average salary for platform engineers?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-047",
+    "question": "How do I enable GPU acceleration?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-048",
+    "question": "What is the incident severity matrix from the unreleased policy?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-049",
+    "question": "How do I access the finance dashboard?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-050",
+    "question": "What is the customer refund process?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-051",
+    "question": "Which feature flags are available next week?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-052",
+    "question": "How do I rotate the deleted admin account?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  },
+  {
+    "id": "case-053",
+    "question": "Why is root cause code X-999 never documented?",
+    "should_answer": false,
+    "expected_document_title": null,
+    "expected_answer_terms": []
+  }
+]
