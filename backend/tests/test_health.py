@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 import app.main as main_module
 from app.embeddings import EmbeddingConfigError
 from app.main import app
-from app.settings import Settings, get_settings
+from app.settings import RuntimeSettings, Settings, get_settings
 
 UPDATED_SETTINGS = {
     "embedding_base_url": "https://embedding.example.com/v1",
@@ -209,3 +209,52 @@ def test_upload_surfaces_safe_embedding_failure_reason(monkeypatch):
 
     assert response.status_code == 503
     assert response.json() == {"detail": "embedding_invalid_request"}
+
+
+def test_embeddings_are_sent_in_provider_batches(monkeypatch):
+    import app.embeddings as embeddings_module
+
+    requests: list[list[str]] = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            batch = requests[-1]
+            offset = sum(len(item) for item in requests[:-1])
+            return {"data": [{"embedding": [float(offset + index)]} for index, _ in enumerate(batch)]}
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            requests.append(json["input"])
+            return FakeResponse()
+
+    monkeypatch.setattr(embeddings_module.httpx, "AsyncClient", FakeAsyncClient)
+    settings = RuntimeSettings(
+        embedding_api_key="test-key",
+        embedding_base_url="https://embedding.example.com",
+        embedding_model="text-embedding-v3",
+        embedding_dimensions=1024,
+    )
+
+    import asyncio
+
+    async def run():
+        return await embeddings_module.EmbeddingClient(settings).embed_texts([str(i) for i in range(35)])
+
+    result = asyncio.run(run())
+
+    assert [len(batch) for batch in requests] == [10, 10, 10, 5]
+    assert result == [[float(i)] for i in range(35)]

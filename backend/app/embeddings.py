@@ -2,6 +2,8 @@ import httpx
 
 from app.settings import RuntimeSettings
 
+EMBEDDING_BATCH_SIZE = 10
+
 
 class EmbeddingConfigError(Exception):
     """A safe, user-facing reason why the configured embedding service failed."""
@@ -22,18 +24,25 @@ class EmbeddingClient:
 
         try:
             async with httpx.AsyncClient(timeout=60) as client:
-                response = await client.post(
-                    f"{self.settings.embedding_base_url.rstrip('/')}/embeddings",
-                    headers={"Authorization": f"Bearer {self.settings.embedding_api_key}"},
-                    json={
-                        "model": self.settings.embedding_model,
-                        "input": texts,
-                        "dimensions": self.settings.embedding_dimensions,
-                    },
-                )
-                response.raise_for_status()
-                payload = response.json()
-                return [item["embedding"] for item in payload["data"]]
+                embeddings: list[list[float]] = []
+                for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
+                    batch = texts[start : start + EMBEDDING_BATCH_SIZE]
+                    response = await client.post(
+                        f"{self.settings.embedding_base_url.rstrip('/')}/embeddings",
+                        headers={"Authorization": f"Bearer {self.settings.embedding_api_key}"},
+                        json={
+                            "model": self.settings.embedding_model,
+                            "input": batch,
+                            "dimensions": self.settings.embedding_dimensions,
+                        },
+                    )
+                    response.raise_for_status()
+                    payload = response.json()
+                    batch_embeddings = [item["embedding"] for item in payload["data"]]
+                    if len(batch_embeddings) != len(batch):
+                        raise ValueError("Embedding provider returned an incomplete batch.")
+                    embeddings.extend(batch_embeddings)
+                return embeddings
         except httpx.HTTPStatusError as exc:
             status_code = exc.response.status_code
             if status_code in (401, 403):
