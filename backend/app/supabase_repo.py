@@ -11,6 +11,7 @@ RUNTIME_SETTINGS_COLUMNS = (
     "chat_base_url",
     "chat_model",
 )
+DOCUMENT_CHUNK_INSERT_BATCH_SIZE = 20
 
 
 class SupabaseRepo:
@@ -116,8 +117,10 @@ class SupabaseRepo:
             }
             for index, (chunk, embedding) in enumerate(zip(chunks, embeddings))
         ]
-        if rows:
-            self.client.table("document_chunks").insert(rows).execute()
+        for start in range(0, len(rows), DOCUMENT_CHUNK_INSERT_BATCH_SIZE):
+            self.client.table("document_chunks").insert(
+                rows[start : start + DOCUMENT_CHUNK_INSERT_BATCH_SIZE]
+            ).execute()
         return {**document_data, "chunk_count": len(chunks)}
 
     async def delete_document(self, document_id: str) -> None:

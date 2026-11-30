@@ -1,3 +1,5 @@
+import pytest
+
 from app.chunking import chunk_text
 
 
@@ -28,10 +30,18 @@ def test_oversized_long_text_is_chunked_adaptively_to_demo_limit():
     assert all(bool(chunk.strip()) for chunk in chunks)
 
 
-def test_extremely_long_text_never_exceeds_hard_demo_limit():
-    text = "".join(f"部署文档第{i}段。检查日志、启动命令、端口和环境变量。" for i in range(220000))
+def test_provider_fallback_chunks_remain_within_embedding_token_budget():
+    text = "".join(f"部署文档第{i}段。检查日志、启动命令、端口和环境变量。" for i in range(30000))
 
-    chunks = chunk_text(text, max_chars=1200, overlap=160, max_chunks=80)
+    chunks = chunk_text(text, max_chars=1200, overlap=160, max_chunks=240)
 
-    assert len(chunks) <= 80
+    assert len(chunks) <= 240
     assert all(bool(chunk.strip()) for chunk in chunks)
+    assert max(len(chunk) for chunk in chunks) <= 6000
+
+
+def test_chunking_rejects_text_that_cannot_fit_provider_budget():
+    text = "".join(f"部署文档第{i}段。检查日志、启动命令、端口和环境变量。" for i in range(55000))
+
+    with pytest.raises(ValueError, match="6000"):
+        chunk_text(text, max_chars=1200, overlap=160, max_chunks=240)
