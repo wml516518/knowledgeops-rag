@@ -16,3 +16,13 @@ def test_chunk_text_splits_long_text_with_overlap():
     assert chunks[0] == "A" * 100
     assert chunks[1].startswith("A" * 20)
     assert chunks[2].endswith("B" * 80)
+
+
+def test_oversized_long_text_is_chunked_adaptively_to_demo_limit():
+    text = ("这段文档解释了部署、日志、环境变量和启动检查。" * 10 + "\n") * 150
+
+    chunks = chunk_text(text, max_chars=1200, overlap=160, max_chunks=80)
+
+    assert 1 <= len(chunks) <= 80
+    assert all(len(chunk) <= 1200 for chunk in chunks)
+    assert all(bool(chunk.strip()) for chunk in chunks)
