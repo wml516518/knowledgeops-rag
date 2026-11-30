@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.chat_client import ChatClient
 from app.chunking import chunk_text
 from app.demo_data import DEMO_DOCUMENTS, demo_answer
-from app.embeddings import EmbeddingClient
+from app.embeddings import EmbeddingClient, EmbeddingConfigError
 from app.files import extract_text, validate_upload_name
 from app.rag import RagService
 from app.schemas import (
@@ -89,11 +89,10 @@ def create_app() -> FastAPI:
 
         try:
             await EmbeddingClient(candidate).embed_texts(["connectivity check"])
+        except EmbeddingConfigError as exc:
+            raise HTTPException(status_code=503, detail=exc.reason) from exc
         except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail="Embedding service is unavailable. Check the base URL, model, dimensions, and API key.",
-            ) from exc
+            raise HTTPException(status_code=503, detail="embedding_service_unavailable") from exc
 
         try:
             repo = SupabaseRepo(runtime)

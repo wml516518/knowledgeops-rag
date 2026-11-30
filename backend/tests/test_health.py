@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 import app.main as main_module
+from app.embeddings import EmbeddingConfigError
 from app.main import app
 from app.settings import Settings, get_settings
 
@@ -125,6 +126,33 @@ def test_runtime_settings_rejects_unavailable_embedding_service(monkeypatch):
         response = client.put("/api/settings", json=UPDATED_SETTINGS, headers=ADMIN_HEADERS)
 
         assert response.status_code == 503
+        assert FakeRuntimeSettingsRepo.stored is None
+    finally:
+        main_module.EmbeddingClient = original_client
+        main_module.SupabaseRepo = original_repo
+        get_settings.cache_clear()
+
+
+class RejectedEmbeddingClient:
+    def __init__(self, settings):
+        pass
+
+    async def embed_texts(self, texts):
+        raise EmbeddingConfigError("embedding_api_key_rejected", 401)
+
+
+def test_runtime_settings_returns_safe_embedding_failure_reason(monkeypatch):
+    configure_runtime_test(monkeypatch)
+    original_client = main_module.EmbeddingClient
+    original_repo = main_module.SupabaseRepo
+    main_module.EmbeddingClient = RejectedEmbeddingClient
+    main_module.SupabaseRepo = FakeRuntimeSettingsRepo
+    try:
+        client = TestClient(main_module.create_app())
+        response = client.put("/api/settings", json=UPDATED_SETTINGS, headers=ADMIN_HEADERS)
+
+        assert response.status_code == 503
+        assert response.json()["detail"] == "embedding_api_key_rejected"
         assert FakeRuntimeSettingsRepo.stored is None
     finally:
         main_module.EmbeddingClient = original_client
