@@ -27,6 +27,6 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: SETTINGS_ADMIN_PASSWORD
-        sync: false
+        value: KnowledgeOps@2026
       - key: ALLOWED_ORIGINS
         sync: false
