@@ -62,7 +62,7 @@ def test_health_returns_model_and_embedding_settings():
     assert response.json() == {
         "status": "ok",
         "chat_model": "deepseek-V4-flash",
-        "embedding_model": "text-embedding-v4",
+        "embedding_model": "text-embedding-v3",
         "embedding_dimensions": 1024,
     }
 

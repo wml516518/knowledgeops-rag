@@ -72,7 +72,7 @@ class Settings(BaseSettings):
         return RuntimeSettings(
             embedding_api_key=self.embedding_api_key,
             embedding_base_url=self.embedding_base_url or "https://dashscope.aliyuncs.com/compatible-mode/v1",
-            embedding_model=self.embedding_model or "text-embedding-v4",
+            embedding_model=self.embedding_model or "text-embedding-v3",
             embedding_dimensions=self.embedding_dimensions or 1024,
             chat_api_key=self.chat_api_key,
             chat_base_url=self.chat_base_url or "https://api.deepseek.com",
