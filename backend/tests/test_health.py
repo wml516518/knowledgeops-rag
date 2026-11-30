@@ -269,6 +269,8 @@ def test_embedding_batches_use_bounded_concurrency(monkeypatch):
     max_active = 0
 
     class FakeResponse:
+        status_code = 200
+
         def raise_for_status(self):
             return None
 
@@ -308,5 +310,109 @@ def test_embedding_batches_use_bounded_concurrency(monkeypatch):
 
     result = asyncio.run(run())
 
-    assert 1 < max_active <= 4
+    assert 1 < max_active <= 2
     assert len(result) == 40
+
+
+def test_rate_limited_embedding_batch_is_retried(monkeypatch):
+    import asyncio
+
+    import app.embeddings as embeddings_module
+
+    attempts = 0
+    delays: list[float] = []
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            nonlocal attempts
+            attempts += 1
+            request = embeddings_module.httpx.Request("POST", url)
+            if attempts == 1:
+                return embeddings_module.httpx.Response(
+                    429,
+                    request=request,
+                    json={"error": {"code": "Throttling.RateQuota", "message": "Too many requests."}},
+                )
+            return embeddings_module.httpx.Response(
+                200,
+                request=request,
+                json={"data": [{"embedding": [1.0]} for _ in json["input"]]},
+            )
+
+    async def fake_sleep(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr(embeddings_module.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(embeddings_module.asyncio, "sleep", fake_sleep)
+    settings = RuntimeSettings(
+        embedding_api_key="test-key",
+        embedding_base_url="https://embedding.example.com",
+        embedding_model="text-embedding-v3",
+        embedding_dimensions=1024,
+    )
+
+    result = asyncio.run(
+        embeddings_module.EmbeddingClient(settings).embed_texts([str(index) for index in range(10)])
+    )
+
+    assert attempts == 2
+    assert delays == [1.0]
+    assert len(result) == 10
+
+
+def test_exhausted_embedding_quota_is_not_retried(monkeypatch):
+    import asyncio
+
+    import pytest
+
+    import app.embeddings as embeddings_module
+
+    attempts = 0
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            nonlocal attempts
+            attempts += 1
+            request = embeddings_module.httpx.Request("POST", url)
+            return embeddings_module.httpx.Response(
+                429,
+                request=request,
+                json={
+                    "error": {
+                        "code": "Throttling.AllocationQuota",
+                        "message": "Insufficient quota.",
+                    }
+                },
+            )
+
+    monkeypatch.setattr(embeddings_module.httpx, "AsyncClient", FakeAsyncClient)
+    settings = RuntimeSettings(
+        embedding_api_key="test-key",
+        embedding_base_url="https://embedding.example.com",
+        embedding_model="text-embedding-v3",
+        embedding_dimensions=1024,
+    )
+
+    with pytest.raises(EmbeddingConfigError) as exc_info:
+        asyncio.run(embeddings_module.EmbeddingClient(settings).embed_texts(["text"]))
+
+    assert attempts == 1
+    assert exc_info.value.reason == "embedding_quota_exhausted"

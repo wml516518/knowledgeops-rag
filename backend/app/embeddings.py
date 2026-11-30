@@ -5,7 +5,49 @@ import httpx
 from app.settings import RuntimeSettings
 
 EMBEDDING_BATCH_SIZE = 10
-EMBEDDING_MAX_CONCURRENCY = 4
+EMBEDDING_MAX_CONCURRENCY = 2
+EMBEDDING_MAX_ATTEMPTS = 5
+EMBEDDING_RETRY_BASE_DELAY_SECONDS = 1.0
+EMBEDDING_RETRY_MAX_DELAY_SECONDS = 8.0
+EMBEDDING_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
+
+def _provider_error_text(response: httpx.Response) -> str:
+    try:
+        error = response.json().get("error", {})
+        return str(error.get("code") or error.get("type") or error.get("message") or "")
+    except Exception:
+        return response.text[:300]
+
+
+def _is_quota_exhaustion(response: httpx.Response) -> bool:
+    if response.status_code != 429:
+        return False
+    detail = _provider_error_text(response).lower()
+    quota_markers = (
+        "allocationquota",
+        "insufficient_quota",
+        "freetieronly",
+        "budgetlimitexceeded",
+        "prepaidbilloverdue",
+        "postpaidbilloverdue",
+        "commoditynotpurchased",
+        "arrearage",
+    )
+    return any(marker in detail for marker in quota_markers)
+
+
+def _retry_delay(response: httpx.Response, attempt: int) -> float:
+    retry_after = response.headers.get("Retry-After")
+    if retry_after:
+        try:
+            return min(float(retry_after), EMBEDDING_RETRY_MAX_DELAY_SECONDS)
+        except ValueError:
+            pass
+    return min(
+        EMBEDDING_RETRY_BASE_DELAY_SECONDS * (2**attempt),
+        EMBEDDING_RETRY_MAX_DELAY_SECONDS,
+    )
 
 
 class EmbeddingConfigError(Exception):
@@ -31,15 +73,24 @@ class EmbeddingClient:
 
                 async def embed_batch(batch: list[str]) -> list[list[float]]:
                     async with semaphore:
-                        response = await client.post(
-                            f"{self.settings.embedding_base_url.rstrip('/')}/embeddings",
-                            headers={"Authorization": f"Bearer {self.settings.embedding_api_key}"},
-                            json={
-                                "model": self.settings.embedding_model,
-                                "input": batch,
-                                "dimensions": self.settings.embedding_dimensions,
-                            },
-                        )
+                        response = None
+                        for attempt in range(EMBEDDING_MAX_ATTEMPTS):
+                            response = await client.post(
+                                f"{self.settings.embedding_base_url.rstrip('/')}/embeddings",
+                                headers={"Authorization": f"Bearer {self.settings.embedding_api_key}"},
+                                json={
+                                    "model": self.settings.embedding_model,
+                                    "input": batch,
+                                    "dimensions": self.settings.embedding_dimensions,
+                                },
+                            )
+                            should_retry = response.status_code in EMBEDDING_RETRYABLE_STATUS_CODES
+                            if response.status_code == 429 and _is_quota_exhaustion(response):
+                                should_retry = False
+                            if not should_retry or attempt + 1 >= EMBEDDING_MAX_ATTEMPTS:
+                                break
+                            await asyncio.sleep(_retry_delay(response, attempt))
+                        assert response is not None
                         response.raise_for_status()
                         payload = response.json()
                         batch_embeddings = [item["embedding"] for item in payload["data"]]
@@ -65,14 +116,13 @@ class EmbeddingClient:
             elif status_code == 404:
                 reason = "embedding_endpoint_or_model_not_found"
             elif status_code == 429:
-                reason = "embedding_rate_limit_or_quota"
+                reason = (
+                    "embedding_quota_exhausted"
+                    if _is_quota_exhaustion(exc.response)
+                    else "embedding_rate_limit_or_quota"
+                )
             elif status_code == 400:
-                detail = ""
-                try:
-                    error = exc.response.json().get("error", {})
-                    detail = str(error.get("message") or error.get("code") or "")
-                except Exception:
-                    detail = exc.response.text[:300]
+                detail = _provider_error_text(exc.response)
                 lowered = detail.lower()
                 if "dimension" in lowered or "dimensions" in lowered:
                     reason = "embedding_dimensions_not_supported"
