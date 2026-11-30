@@ -1,5 +1,8 @@
 MAX_EMBEDDING_INPUT_CHARS = 6000
-MAX_DOCUMENT_CHUNKS = 240
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_DOCUMENT_CHUNKS = (
+    MAX_UPLOAD_BYTES + MAX_EMBEDDING_INPUT_CHARS - 1
+) // MAX_EMBEDDING_INPUT_CHARS
 
 
 def normalize_text(text: str) -> str:
@@ -41,12 +44,6 @@ def chunk_text(
     if len(chunks) <= max_chunks:
         return chunks
 
-    # The embedding provider has a hard per-input limit. Prefer a clear upload
-    # error over sending oversized content that the provider will reject.
-    max_content_per_chunk = max(1, (len(normalized) + max_chunks - 1) // max_chunks)
-    if max_content_per_chunk > MAX_EMBEDDING_INPUT_CHARS:
-        raise ValueError(
-            "Document text exceeds the embedding provider's "
-            f"{MAX_EMBEDDING_INPUT_CHARS}-character chunk limit. Upload a smaller file."
-        )
-    return split(max_content_per_chunk, 0)
+    # Use the largest provider-safe chunk without overlap to minimize the number
+    # of Embedding and database requests for large files.
+    return split(MAX_EMBEDDING_INPUT_CHARS, 0)

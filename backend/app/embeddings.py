@@ -1,8 +1,11 @@
+import asyncio
+
 import httpx
 
 from app.settings import RuntimeSettings
 
 EMBEDDING_BATCH_SIZE = 10
+EMBEDDING_MAX_CONCURRENCY = 4
 
 
 class EmbeddingConfigError(Exception):
@@ -24,23 +27,35 @@ class EmbeddingClient:
 
         try:
             async with httpx.AsyncClient(timeout=60) as client:
+                semaphore = asyncio.Semaphore(EMBEDDING_MAX_CONCURRENCY)
+
+                async def embed_batch(batch: list[str]) -> list[list[float]]:
+                    async with semaphore:
+                        response = await client.post(
+                            f"{self.settings.embedding_base_url.rstrip('/')}/embeddings",
+                            headers={"Authorization": f"Bearer {self.settings.embedding_api_key}"},
+                            json={
+                                "model": self.settings.embedding_model,
+                                "input": batch,
+                                "dimensions": self.settings.embedding_dimensions,
+                            },
+                        )
+                        response.raise_for_status()
+                        payload = response.json()
+                        batch_embeddings = [item["embedding"] for item in payload["data"]]
+                        if len(batch_embeddings) != len(batch):
+                            raise ValueError("Embedding provider returned an incomplete batch.")
+                        return batch_embeddings
+
+                batches = [
+                    texts[start : start + EMBEDDING_BATCH_SIZE]
+                    for start in range(0, len(texts), EMBEDDING_BATCH_SIZE)
+                ]
+                embedded_batches = await asyncio.gather(
+                    *(embed_batch(batch) for batch in batches)
+                )
                 embeddings: list[list[float]] = []
-                for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
-                    batch = texts[start : start + EMBEDDING_BATCH_SIZE]
-                    response = await client.post(
-                        f"{self.settings.embedding_base_url.rstrip('/')}/embeddings",
-                        headers={"Authorization": f"Bearer {self.settings.embedding_api_key}"},
-                        json={
-                            "model": self.settings.embedding_model,
-                            "input": batch,
-                            "dimensions": self.settings.embedding_dimensions,
-                        },
-                    )
-                    response.raise_for_status()
-                    payload = response.json()
-                    batch_embeddings = [item["embedding"] for item in payload["data"]]
-                    if len(batch_embeddings) != len(batch):
-                        raise ValueError("Embedding provider returned an incomplete batch.")
+                for batch_embeddings in embedded_batches:
                     embeddings.extend(batch_embeddings)
                 return embeddings
         except httpx.HTTPStatusError as exc:
