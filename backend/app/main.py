@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadF
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.chat_client import ChatClient
-from app.chunking import MAX_DOCUMENT_CHUNKS, chunk_text
+from app.chunking import MAX_UPLOAD_BYTES, chunk_text
 from app.embeddings import EmbeddingClient, EmbeddingConfigError
 from app.files import extract_text, validate_upload_name
 from app.rag import RagService
@@ -129,7 +129,7 @@ def create_app() -> FastAPI:
         runtime: RuntimeSettings = Depends(get_runtime),
     ) -> DocumentSummary:
         content = await file.read()
-        if len(content) > 5 * 1024 * 1024:
+        if len(content) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=400, detail="File size must be 5 MB or less.")
 
         try:
@@ -141,9 +141,6 @@ def create_app() -> FastAPI:
 
         if not chunks:
             raise HTTPException(status_code=400, detail="No readable text was found in this file.")
-        if len(chunks) > MAX_DOCUMENT_CHUNKS:
-            raise HTTPException(status_code=400, detail="File contains more text than the public demo can index.")
-
         try:
             embeddings = await EmbeddingClient(runtime).embed_texts(chunks)
         except EmbeddingConfigError as exc:

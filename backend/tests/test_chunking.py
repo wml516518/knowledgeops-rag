@@ -1,6 +1,9 @@
-import pytest
-
-from app.chunking import chunk_text
+from app.chunking import (
+    MAX_DOCUMENT_CHUNKS,
+    MAX_EMBEDDING_INPUT_CHARS,
+    MAX_UPLOAD_BYTES,
+    chunk_text,
+)
 
 
 def test_chunk_text_removes_blank_chunks():
@@ -40,8 +43,17 @@ def test_provider_fallback_chunks_remain_within_embedding_token_budget():
     assert max(len(chunk) for chunk in chunks) <= 6000
 
 
-def test_chunking_rejects_text_that_cannot_fit_provider_budget():
-    text = "".join(f"部署文档第{i}段。检查日志、启动命令、端口和环境变量。" for i in range(55000))
+def test_chunking_expands_past_target_count_to_respect_provider_budget():
+    text = "".join(f"部署文档第{i}段。检查日志、启动命令、端口和环境变量。" for i in range(13000))
 
-    with pytest.raises(ValueError, match="6000"):
-        chunk_text(text, max_chars=1200, overlap=160, max_chunks=240)
+    chunks = chunk_text(text, max_chars=1200, overlap=160, max_chunks=60)
+
+    assert len(chunks) > 60
+    assert max(len(chunk) for chunk in chunks) <= MAX_EMBEDDING_INPUT_CHARS
+    assert "".join(chunks) == text
+
+
+def test_document_chunk_limit_covers_the_supported_file_size():
+    assert MAX_DOCUMENT_CHUNKS >= (
+        MAX_UPLOAD_BYTES + MAX_EMBEDDING_INPUT_CHARS - 1
+    ) // MAX_EMBEDDING_INPUT_CHARS

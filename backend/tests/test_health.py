@@ -258,3 +258,55 @@ def test_embeddings_are_sent_in_provider_batches(monkeypatch):
 
     assert [len(batch) for batch in requests] == [10, 10, 10, 5]
     assert result == [[float(i)] for i in range(35)]
+
+
+def test_embedding_batches_use_bounded_concurrency(monkeypatch):
+    import asyncio
+
+    import app.embeddings as embeddings_module
+
+    active = 0
+    max_active = 0
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"data": [{"embedding": [1.0]} for _ in range(10)]}
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            nonlocal active, max_active
+            active += 1
+            max_active = max(max_active, active)
+            await asyncio.sleep(0.01)
+            active -= 1
+            return FakeResponse()
+
+    monkeypatch.setattr(embeddings_module.httpx, "AsyncClient", FakeAsyncClient)
+    settings = RuntimeSettings(
+        embedding_api_key="test-key",
+        embedding_base_url="https://embedding.example.com",
+        embedding_model="text-embedding-v3",
+        embedding_dimensions=1024,
+    )
+
+    async def run():
+        return await embeddings_module.EmbeddingClient(settings).embed_texts(
+            [str(index) for index in range(40)]
+        )
+
+    result = asyncio.run(run())
+
+    assert 1 < max_active <= 4
+    assert len(result) == 40
