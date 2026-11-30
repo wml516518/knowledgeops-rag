@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,14 +22,32 @@ class RuntimeSettings(BaseModel):
 
 
 class Settings(BaseSettings):
-    chat_api_key: str = ""
-    chat_base_url: str | None = None
-    chat_model: str | None = None
+    chat_api_key: str = Field(default="", validation_alias=AliasChoices("CHAT_API_KEY", "OPENAI_API_KEY"))
+    chat_base_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("CHAT_BASE_URL", "OPENAI_BASE_URL"),
+    )
+    chat_model: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("CHAT_MODEL", "OPENAI_MODEL"),
+    )
 
-    embedding_api_key: str = ""
-    embedding_base_url: str | None = None
-    embedding_model: str | None = None
-    embedding_dimensions: int | None = None
+    embedding_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("EMBEDDING_API_KEY", "DASHSCOPE_API_KEY"),
+    )
+    embedding_base_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("EMBEDDING_BASE_URL", "DASHSCOPE_BASE_URL"),
+    )
+    embedding_model: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("EMBEDDING_MODEL", "DASHSCOPE_EMBEDDING_MODEL"),
+    )
+    embedding_dimensions: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("EMBEDDING_DIMENSIONS", "DASHSCOPE_EMBEDDING_DIMENSIONS"),
+    )
 
     supabase_url: str = ""
     supabase_service_role_key: str = ""

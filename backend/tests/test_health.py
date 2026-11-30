@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 import app.main as main_module
 from app.main import app
-from app.settings import get_settings
+from app.settings import Settings, get_settings
 
 UPDATED_SETTINGS = {
     "embedding_base_url": "https://embedding.example.com/v1",
@@ -130,3 +130,33 @@ def test_runtime_settings_rejects_unavailable_embedding_service(monkeypatch):
         main_module.EmbeddingClient = original_client
         main_module.SupabaseRepo = original_repo
         get_settings.cache_clear()
+
+
+def test_legacy_environment_names_remain_supported(monkeypatch):
+    for name in (
+        "CHAT_API_KEY",
+        "CHAT_BASE_URL",
+        "CHAT_MODEL",
+        "EMBEDDING_API_KEY",
+        "EMBEDDING_BASE_URL",
+        "EMBEDDING_MODEL",
+        "EMBEDDING_DIMENSIONS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "legacy-chat-key")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://chat.example.com/v1")
+    monkeypatch.setenv("OPENAI_MODEL", "legacy-chat")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "legacy-embedding-key")
+    monkeypatch.setenv("DASHSCOPE_BASE_URL", "https://embedding.example.com/v1")
+    monkeypatch.setenv("DASHSCOPE_EMBEDDING_MODEL", "legacy-embedding")
+    monkeypatch.setenv("DASHSCOPE_EMBEDDING_DIMENSIONS", "768")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.chat_api_key == "legacy-chat-key"
+    assert settings.chat_base_url == "https://chat.example.com/v1"
+    assert settings.chat_model == "legacy-chat"
+    assert settings.embedding_api_key == "legacy-embedding-key"
+    assert settings.embedding_base_url == "https://embedding.example.com/v1"
+    assert settings.embedding_model == "legacy-embedding"
+    assert settings.embedding_dimensions == 768
