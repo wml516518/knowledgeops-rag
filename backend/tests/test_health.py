@@ -188,3 +188,24 @@ def test_legacy_environment_names_remain_supported(monkeypatch):
     assert settings.embedding_base_url == "https://embedding.example.com/v1"
     assert settings.embedding_model == "legacy-embedding"
     assert settings.embedding_dimensions == 768
+
+
+def test_upload_surfaces_safe_embedding_failure_reason(monkeypatch):
+    import app.main as main
+
+    class FailingEmbeddings:
+        def __init__(self, settings):
+            pass
+
+        async def embed_texts(self, texts):
+            raise EmbeddingConfigError("embedding_invalid_request", 400)
+
+    monkeypatch.setattr(main, "EmbeddingClient", lambda runtime: FailingEmbeddings(runtime))
+    api_client = TestClient(main.create_app())
+    response = api_client.post(
+        "/api/documents",
+        files={"file": ("doc.md", "valid text", "text/markdown")},
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "embedding_invalid_request"}
