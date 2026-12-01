@@ -190,7 +190,65 @@ def test_legacy_environment_names_remain_supported(monkeypatch):
     assert settings.embedding_dimensions == 768
 
 
-def test_upload_surfaces_safe_embedding_failure_reason(monkeypatch):
+def test_upload_queues_document_before_embedding(monkeypatch):
+    import app.main as main
+
+    events = []
+
+    class SuccessfulEmbeddings:
+        def __init__(self, settings):
+            pass
+
+        async def embed_texts(self, texts):
+            events.append("embedding")
+            return [[0.1, 0.2, 0.3] for _ in texts]
+
+    class UploadRepo:
+        saved_chunks: list[str] = []
+
+        def __init__(self, settings):
+            pass
+
+        async def create_document(self, **payload):
+            return {
+                "id": "document-queued",
+                **payload,
+                "status": "processing",
+                "chunk_count": 0,
+            }
+
+        async def save_document_chunks(self, document_id, chunks, embeddings):
+            type(self).saved_chunks = chunks
+
+        async def update_document_status(self, document_id, status):
+            raise AssertionError("successful indexing should not mark the document failed")
+
+    monkeypatch.setattr(main, "EmbeddingClient", lambda runtime: SuccessfulEmbeddings(runtime))
+    monkeypatch.setattr(main, "SupabaseRepo", UploadRepo)
+    app = main.create_app()
+
+    async def observe_response(scope, receive, send):
+        async def observed_send(message):
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                events.append("response sent")
+
+        await app(scope, receive, observed_send)
+
+    api_client = TestClient(observe_response)
+    response = api_client.post(
+        "/api/documents",
+        files={"file": ("doc.md", "valid text", "text/markdown")},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "processing"
+    assert response.json()["chunk_count"] == 0
+    assert events == ["response sent", "embedding"]
+    assert UploadRepo.saved_chunks == ["valid text"]
+
+
+def test_upload_marks_background_embedding_failure(monkeypatch):
     import app.main as main
 
     class FailingEmbeddings:
@@ -200,15 +258,37 @@ def test_upload_surfaces_safe_embedding_failure_reason(monkeypatch):
         async def embed_texts(self, texts):
             raise EmbeddingConfigError("embedding_invalid_request", 400)
 
+    class UploadRepo:
+        final_status = None
+
+        def __init__(self, settings):
+            pass
+
+        async def create_document(self, **payload):
+            return {
+                "id": "document-failed",
+                **payload,
+                "status": "processing",
+                "chunk_count": 0,
+            }
+
+        async def update_document_status(self, document_id, status):
+            type(self).final_status = status
+
+        async def save_document_chunks(self, document_id, chunks, embeddings):
+            raise AssertionError("failed embeddings must not be persisted")
+
     monkeypatch.setattr(main, "EmbeddingClient", lambda runtime: FailingEmbeddings(runtime))
+    monkeypatch.setattr(main, "SupabaseRepo", UploadRepo)
     api_client = TestClient(main.create_app())
     response = api_client.post(
         "/api/documents",
         files={"file": ("doc.md", "valid text", "text/markdown")},
     )
 
-    assert response.status_code == 503
-    assert response.json() == {"detail": "embedding_invalid_request"}
+    assert response.status_code == 202
+    assert response.json()["status"] == "processing"
+    assert UploadRepo.final_status == "failed"
 
 
 def test_embeddings_are_sent_in_provider_batches(monkeypatch):

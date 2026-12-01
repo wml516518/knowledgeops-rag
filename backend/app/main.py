@@ -2,7 +2,8 @@ import logging
 import secrets
 import uuid
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.chat_client import ChatClient
@@ -23,6 +24,10 @@ from app.supabase_repo import SupabaseRepo
 
 
 logger = logging.getLogger(__name__)
+
+
+def parse_document(filename: str, content: bytes) -> list[str]:
+    return chunk_text(extract_text(filename, content))
 
 
 def create_app() -> FastAPI:
@@ -52,6 +57,25 @@ def create_app() -> FastAPI:
                 # is reachable and the runtime_settings table has been installed.
                 pass
         return base_runtime.model_copy(update=stored_runtime_values or {})
+
+    async def index_document(document_id: str, chunks: list[str], runtime: RuntimeSettings) -> None:
+        repo = SupabaseRepo(runtime)
+        try:
+            embeddings = await EmbeddingClient(runtime).embed_texts(chunks)
+            await repo.save_document_chunks(document_id, chunks, embeddings)
+            return
+        except EmbeddingConfigError as exc:
+            logger.warning(
+                "document_index_embedding_failed document_id=%s reason=%s",
+                document_id,
+                exc.reason,
+            )
+        except Exception:
+            logger.exception("document_index_failed document_id=%s", document_id)
+        try:
+            await repo.update_document_status(document_id, "failed")
+        except Exception:
+            logger.exception("document_index_status_update_failed document_id=%s", document_id)
 
     @app.get("/api/health", response_model=HealthResponse)
     async def health(runtime: RuntimeSettings = Depends(get_runtime)) -> HealthResponse:
@@ -121,8 +145,9 @@ def create_app() -> FastAPI:
             logger.exception("document_library_request_failed")
             raise HTTPException(status_code=503, detail="document_library_unavailable")
 
-    @app.post("/api/documents", response_model=DocumentSummary)
+    @app.post("/api/documents", response_model=DocumentSummary, status_code=202)
     async def upload_document(
+        background_tasks: BackgroundTasks,
         file: UploadFile = File(...),
         tags: str = Form(default=""),
         save_original: bool = Form(default=False),
@@ -134,23 +159,12 @@ def create_app() -> FastAPI:
 
         try:
             file_type = validate_upload_name(file.filename or "")
-            text = extract_text(file.filename or "", content)
-            chunks = chunk_text(text)
+            chunks = await run_in_threadpool(parse_document, file.filename or "", content)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         if not chunks:
             raise HTTPException(status_code=400, detail="No readable text was found in this file.")
-        try:
-            embeddings = await EmbeddingClient(runtime).embed_texts(chunks)
-        except EmbeddingConfigError as exc:
-            raise HTTPException(status_code=503, detail=exc.reason) from exc
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail="Embedding service is unavailable. Check embedding settings and API credentials.",
-            ) from exc
-
         repo = SupabaseRepo(runtime)
 
         storage_path = None
@@ -163,15 +177,18 @@ def create_app() -> FastAPI:
                 content_type=file.content_type or "application/octet-stream",
             )
 
-        document = await repo.create_document_with_chunks(
-            title=(file.filename or "Untitled").rsplit(".", 1)[0],
-            file_name=file.filename or "untitled",
-            file_type=file_type,
-            tags=[tag.strip() for tag in tags.split(",") if tag.strip()],
-            chunks=chunks,
-            embeddings=embeddings,
-            storage_path=storage_path,
-        )
+        try:
+            document = await repo.create_document(
+                title=(file.filename or "Untitled").rsplit(".", 1)[0],
+                file_name=file.filename or "untitled",
+                file_type=file_type,
+                tags=[tag.strip() for tag in tags.split(",") if tag.strip()],
+                storage_path=storage_path,
+            )
+        except Exception as exc:
+            logger.exception("document_create_failed")
+            raise HTTPException(status_code=503, detail="document_index_queue_unavailable") from exc
+        background_tasks.add_task(index_document, document["id"], chunks, runtime)
         return DocumentSummary(**document)
 
     @app.delete("/api/documents/{document_id}", status_code=204)
