@@ -6,7 +6,7 @@
 
 ## 可以体验什么
 
-- **文档索引**：上传 PDF、TXT 或 Markdown，添加标签，查看索引后的片段数。可选将原文件另存到 Supabase Storage。
+- **文档索引**：上传 PDF、TXT 或 Markdown，添加标签，查看后台索引状态和索引后的片段数。可选将原文件另存到 Supabase Storage。
 - **带证据的问答**：模型只返回带来源 ID 和原文引句的结论。后端校验来源和引句，校验失败会隐藏回答；页面同时标出校验边界，避免把“引用存在”误认为“结论一定正确”。
 - **历史和文档管理**：在当前页面会话中回看问答，或删除文档及关联索引片段。重置会清空所连数据库中的文档索引及问答记录，只适用于专用演示库。
 - **失败透明**：文档库、Embedding 或问答服务不可用时直接返回错误状态，不再用内置样例伪装成真实 RAG 结果。
@@ -88,6 +88,8 @@ python evaluation/run_eval.py \
 | [`render.yaml`](render.yaml) | Render 后端部署配置；前端静态构建配置位于 [`frontend/netlify.toml`](frontend/netlify.toml) |
 
 部署前端时，将 `VITE_API_BASE_URL` 设为后端根地址（无需加 `/api`），并在后端 `ALLOWED_ORIGINS` 中加入前端的准确来源（协议和域名）。主要接口为 `GET /api/health`、`GET/PUT /api/settings`、`GET /api/documents`、`POST /api/documents`（multipart 上传）、`POST /api/ask`（JSON 提问）和 `POST /api/answers/{trace_id}/feedback`。`PUT /api/settings` 只保存 Base URL、模型和维度，不保存 API Key。
+
+文档上传通过校验后，`POST /api/documents` 返回 `202 Accepted` 和 `processing`。后端在发送响应后生成向量并写入索引；前端轮询 `GET /api/documents`，显示 `indexed`（已索引）或 `failed`（索引失败）。只有索引完成后文档才可被检索。任务在当前后端进程内执行；若服务在完成前重启，状态可能停留在索引中，需要删除该条目再上传。
 
 **使用边界**：当前实现是共享演示，不提供访客数据隔离，删除和重置接口也未加鉴权。不应上传内部文档、个人数据或密钥；需要接入真实团队资料时，先增加鉴权、数据隔离、配额并限制写入接口。真实模式下，片段会发送到嵌入服务，问题和命中的片段会发送到聊天模型。
 

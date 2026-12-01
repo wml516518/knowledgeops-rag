@@ -130,6 +130,41 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /Session history/i })).toBeInTheDocument();
   });
 
+  it('shows background indexing and recovers from a temporary polling failure', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('api connected');
+    await user.click(
+      within(screen.getByRole('navigation')).getByRole('button', { name: /Documents/i })
+    );
+    await user.upload(
+      screen.getByLabelText(/Upload PDF, TXT, or Markdown/i),
+      new File(['large document'], 'large-guide.txt', { type: 'text/plain' })
+    );
+    const queued = {
+      id: 'queued-document',
+      title: 'large-guide',
+      file_name: 'large-guide.txt',
+      file_type: 'txt',
+      tags: [],
+      status: 'processing',
+      chunk_count: 0,
+      storage_path: null
+    };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(queued, 202))
+      .mockResolvedValueOnce(jsonResponse({ detail: 'document_library_unavailable' }, 503))
+      .mockResolvedValueOnce(jsonResponse([{ ...queued, status: 'indexed', chunk_count: 2 }]));
+
+    await user.click(screen.getByRole('button', { name: /^Index document$/i }));
+
+    expect(await screen.findByText(/queued for background indexing/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/txt · 0 chunks · indexing/i).length).toBeGreaterThan(0);
+    expect(
+      (await screen.findAllByText(/txt · 2 chunks · indexed/i, {}, { timeout: 5500 })).length
+    ).toBeGreaterThan(0);
+  }, 7000);
+
   it('explains when document indexing is blocked by the embedding quota', async () => {
     const user = userEvent.setup();
     render(<App />);

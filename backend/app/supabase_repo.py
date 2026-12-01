@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from fastapi.concurrency import run_in_threadpool
 from supabase import Client, create_client
 
 from app.settings import RuntimeSettings
@@ -83,14 +84,12 @@ class SupabaseRepo:
         )
         return storage_path
 
-    async def create_document_with_chunks(
+    async def create_document(
         self,
         title: str,
         file_name: str,
         file_type: str,
         tags: list[str],
-        chunks: list[str],
-        embeddings: list[list[float]],
         storage_path: str | None = None,
     ) -> dict:
         document = self.client.table("documents").insert(
@@ -99,17 +98,30 @@ class SupabaseRepo:
                 "file_name": file_name,
                 "file_type": file_type,
                 "tags": tags,
-                "status": "indexed",
+                "status": "processing",
                 "embedding_model": self.settings.embedding_model,
                 "embedding_dimensions": self.settings.embedding_dimensions,
-                "chunk_count": len(chunks),
+                "chunk_count": 0,
                 "storage_path": storage_path,
             }
         ).execute()
         document_data = document.data[0]
+        return {**document_data, "chunk_count": 0}
+
+    async def save_document_chunks(
+        self,
+        document_id: str,
+        chunks: list[str],
+        embeddings: list[list[float]],
+    ) -> None:
+        await run_in_threadpool(self._save_document_chunks, document_id, chunks, embeddings)
+
+    def _save_document_chunks(
+        self, document_id: str, chunks: list[str], embeddings: list[list[float]]
+    ) -> None:
         rows = [
             {
-                "document_id": document_data["id"],
+                "document_id": document_id,
                 "content": chunk,
                 "chunk_index": index,
                 "token_estimate": max(1, len(chunk) // 4),
@@ -121,7 +133,20 @@ class SupabaseRepo:
             self.client.table("document_chunks").insert(
                 rows[start : start + DOCUMENT_CHUNK_INSERT_BATCH_SIZE]
             ).execute()
-        return {**document_data, "chunk_count": len(chunks)}
+        self.client.table("documents").update(
+            {
+                "status": "indexed",
+                "chunk_count": len(chunks),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+        ).eq("id", document_id).execute()
+
+    async def update_document_status(self, document_id: str, status: str) -> None:
+        await run_in_threadpool(
+            self.client.table("documents").update(
+                {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()}
+            ).eq("id", document_id).execute
+        )
 
     async def delete_document(self, document_id: str) -> None:
         self.client.table("documents").delete().eq("id", document_id).execute()

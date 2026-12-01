@@ -91,6 +91,10 @@ const translations = {
     vectorEmbedding: '向量数据库 Embedding',
     documentDeleted: '文档已删除',
     documentIndexed: '文档已索引',
+    indexingQueued: '文档已提交，后台索引中',
+    processing: '索引中',
+    indexed: '已索引',
+    failed: '索引失败',
     documents: '文档',
     embeddingBaseUrl: 'Embedding Base URL',
     embeddingDimensions: 'Embedding 维度',
@@ -203,6 +207,10 @@ const translations = {
     vectorEmbedding: 'Vector database embedding',
     documentDeleted: 'document deleted',
     documentIndexed: 'document indexed',
+    indexingQueued: 'document queued for background indexing',
+    processing: 'indexing',
+    indexed: 'indexed',
+    failed: 'indexing failed',
     documents: 'documents',
     embeddingBaseUrl: 'Embedding base URL',
     embeddingDimensions: 'Embedding dimensions',
@@ -339,6 +347,26 @@ function App() {
     refreshRuntimeSettings().catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    if (!documents.some((document) => document.status === 'processing')) return;
+    let cancelled = false;
+    let timer: number;
+    async function poll() {
+      try {
+        const items = await listDocuments();
+        if (!cancelled) setDocuments(items);
+      } catch {
+        // Keep the current list visible and retry after a temporary failure.
+        if (!cancelled) timer = window.setTimeout(poll, 2000);
+      }
+    }
+    timer = window.setTimeout(poll, 2000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [documents]);
+
   const isSettingsFormValid =
     settingsPassword.length > 0 &&
     runtimeForm.embedding_base_url.trim().length > 0 &&
@@ -351,7 +379,11 @@ function App() {
 
   const metrics = useMemo(() => {
     const chunkCount = documents.reduce((sum, item) => sum + item.chunk_count, 0);
-    return { docs: documents.length, chunks: chunkCount, sessions: historyEntries.length };
+    return {
+      docs: documents.filter((item) => item.status === 'indexed').length,
+      chunks: chunkCount,
+      sessions: historyEntries.length
+    };
   }, [documents, historyEntries]);
 
   async function handleAsk(event: FormEvent) {
@@ -410,7 +442,7 @@ function App() {
       const document = await uploadDocument(selectedFile, uploadTags, saveOriginal);
       setDocuments((current) => [document, ...current.filter((item) => item.id !== document.id)]);
       setSelectedFile(null);
-      setStatus(copy.documentIndexed);
+      setStatus(document.status === 'processing' ? copy.indexingQueued : copy.documentIndexed);
       setActiveView('documents');
     } catch (error) {
       const message = error instanceof Error ? error.message : copy.uploadFailed;
@@ -622,7 +654,16 @@ function App() {
             <article className="document-card" key={document.id}>
               <div>
                 <strong>{document.title}</strong>
-                <span>{document.file_type} · {document.chunk_count} {copy.chunks} · {document.status}</span>
+                <span>
+                  {document.file_type} · {document.chunk_count} {copy.chunks} ·{' '}
+                  {document.status === 'processing'
+                    ? copy.processing
+                    : document.status === 'indexed'
+                      ? copy.indexed
+                      : document.status === 'failed'
+                        ? copy.failed
+                        : document.status}
+                </span>
               </div>
               <div className="tag-row">
                 {document.tags.length ? document.tags.map((tag) => <span key={tag}>{tag}</span>) : <span>{copy.untagged}</span>}
